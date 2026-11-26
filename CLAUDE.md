@@ -107,6 +107,9 @@ code/        образ code-graph и cb-graph: Graphify + jenkins_graph.py (ш�
              mcp_prefix.py (прежняя прослойка, не запускается)
 tools/       dojo_release_notes.py — release notes одним файлом, только stdlib, для
              запуска у пользователя без сервера и модели (тест сверяет с kb/release_notes)
+local/       ставится у ПОЛЬЗОВАТЕЛЯ, с его токеном: jira_comment_mcp.py — MCP по stdio,
+             комментарии в Jira (черновик -> «да»; единственная запись в стеке, сервер
+             её не делает); jira_probe.py — разведка формы создания задачи. README там
 testdocs/, corpus/   стенд замеров качества поиска (не прод)
 guides/      DEPLOY (развёртывание), USER-GUIDE (для пользователей), HAND-TEST
              (ручная проверка), OASIS-TEST, HANDOFF, HISTORY, presentation/

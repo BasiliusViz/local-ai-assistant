@@ -1,0 +1,354 @@
+"""MCP-сервер для Continue: комментарии в задачи Jira Server/DC.
+
+Запускается НА МАШИНЕ ПОЛЬЗОВАТЕЛЯ (stdio), с ЕГО личным токеном: автором
+комментария в Jira будет он сам, а сервер LOCAL-AI остаётся только на чтение.
+Только стандартная библиотека — ставить ничего не нужно.
+
+Отправка в два шага, иначе модель могла бы написать в задачу сама:
+  1. jira_comment_draft(key, text) — читает задачу, запоминает черновик и
+     возвращает его для показа пользователю. В Jira ничего не пишет.
+  2. jira_comment_send(draft_id)   — отправляет РОВНО тот текст, что был
+     показан. Черновик одноразовый: повторный вызов ничего не отправит.
+  В Continue на jira_comment_send ставится политика «Ask first».
+
+Переменные (задаются в блоке env конфига Continue):
+    JIRA_URL              https://jira.company.local
+    JIRA_TOKEN            личный Personal Access Token
+    JIRA_USER/PASSWORD    только для Jira без PAT (Basic auth)
+    JIRA_WRITE_PROJECTS   ключи проектов, куда можно писать: DEVSEC,PLAT.
+                          Пусто — в любой, куда пускает токен
+    JIRA_COMMENT_FOOTER   приписка в конце комментария (по умолчанию пусто)
+    JIRA_AUDIT_LOG        журнал отправленного (по умолчанию
+                          ~/.local-ai/jira_comments.log)
+    JIRA_CA               корневой сертификат компании, если Python не
+                          доверяет сертификату Jira
+
+Проверка без Continue:
+    python local/jira_comment_mcp.py --check DEVSEC-123
+"""
+
+import base64
+import datetime
+import json
+import os
+import re
+import ssl
+import sys
+import urllib.error
+import urllib.parse
+import urllib.request
+import uuid
+from pathlib import Path
+from typing import Any
+
+SERVER_NAME = "jira-comments"
+SERVER_VERSION = "1.0"
+TIMEOUT = 30
+MAX_TEXT = 30000  # у Jira предел 32767 символов, оставляем место под приписку
+MAX_DRAFTS = 20
+KEY_RE = re.compile(r"^[A-Z][A-Z0-9_]+-\d+$")
+
+
+# ---------------------------------------------------------------- Jira
+
+
+class JiraError(Exception):
+    pass
+
+
+class Jira:
+    def __init__(self, url, token="", user="", password="", ca=""):
+        self.base = url.rstrip("/")
+        self.headers = {
+            "Accept": "application/json",
+            "Content-Type": "application/json; charset=utf-8",
+        }
+        if token:
+            self.headers["Authorization"] = f"Bearer {token}"
+        elif user:
+            pair = base64.b64encode(f"{user}:{password}".encode()).decode()
+            self.headers["Authorization"] = f"Basic {pair}"
+        self.ctx = ssl.create_default_context(cafile=ca or None)
+
+    def request(self, method, path, body=None, **params) -> Any:
+        q = {k: v for k, v in params.items() if v is not None}
+        url = f"{self.base}{path}" + (f"?{urllib.parse.urlencode(q)}" if q else "")
+        data = json.dumps(body).encode("utf-8") if body is not None else None
+        req = urllib.request.Request(url, data=data, headers=self.headers, method=method)
+        try:
+            with urllib.request.urlopen(req, timeout=TIMEOUT, context=self.ctx) as r:
+                raw = r.read().decode("utf-8")
+                return json.loads(raw) if raw else {}
+        except urllib.error.HTTPError as e:
+            detail = e.read().decode("utf-8", "replace")[:300]
+            hint = {
+                401: "токен не принят — проверьте JIRA_TOKEN",
+                403: "нет прав на эту задачу или на комментарии в ней",
+                404: "задача не найдена (или нет прав её видеть)",
+            }.get(e.code, detail)
+            raise JiraError(f"Jira ответила {e.code}: {hint}") from None
+        except (urllib.error.URLError, OSError) as e:
+            raise JiraError(f"Jira недоступна: {e}") from None
+
+
+def env_jira() -> Jira:
+    url = os.getenv("JIRA_URL", "").strip()
+    token = os.getenv("JIRA_TOKEN", "").strip()
+    user = os.getenv("JIRA_USER", "").strip()
+    if not url or not (token or user):
+        raise JiraError("не заданы JIRA_URL и JIRA_TOKEN в env конфига Continue")
+    return Jira(url, token, user, os.getenv("JIRA_PASSWORD", ""), os.getenv("JIRA_CA", ""))
+
+
+# ------------------------------------------------- Markdown -> Jira wiki
+
+
+def md_to_wiki(text: str) -> str:
+    """Минимальный перевод Markdown в разметку Jira Server.
+
+    Модель пишет Markdown, а в Jira «# заголовок» — это нумерованный список,
+    «**жирный**» выходит со звёздочками. Переводим только частое.
+    """
+    out = []
+    in_code = False
+    for line in text.replace("\r\n", "\n").split("\n"):
+        fence = re.match(r"^\s*```\s*([\w+-]*)\s*$", line)
+        if fence:
+            if in_code:
+                out.append("{code}")
+            else:
+                lang = fence.group(1)
+                out.append(f"{{code:{lang}}}" if lang else "{code}")
+            in_code = not in_code
+            continue
+        if in_code:
+            out.append(line)
+            continue
+        h = re.match(r"^(#{1,6})\s+(.*)$", line)
+        if h:
+            line = f"h{len(h.group(1))}. {h.group(2)}"
+        else:
+            # «* пункт» и «- пункт» Jira понимает сама; «1. пункт» — нет
+            line = re.sub(r"^(\s*)\d+[.)]\s+", lambda m: "#" * (len(m.group(1)) // 2 + 1) + " ", line)
+        line = re.sub(r"\*\*(.+?)\*\*", r"*\1*", line)
+        line = re.sub(r"`([^`]+)`", r"{{\1}}", line)
+        line = re.sub(r"\[([^\]]+)\]\((https?://[^)\s]+)\)", r"[\1|\2]", line)
+        out.append(line)
+    if in_code:
+        out.append("{code}")
+    return "\n".join(out)
+
+
+# -------------------------------------------------------------- tools
+
+
+class Tools:
+    def __init__(self, jira_factory=env_jira):
+        self.jira_factory = jira_factory
+        self.drafts: dict = {}
+
+    def allowed_projects(self):
+        raw = os.getenv("JIRA_WRITE_PROJECTS", "")
+        return {p.strip().upper() for p in raw.split(",") if p.strip()}
+
+    def draft(self, key: str, text: str) -> str:
+        key = (key or "").strip().upper()
+        text = (text or "").strip()
+        if not KEY_RE.match(key):
+            raise JiraError(f"«{key}» не похоже на ключ задачи (нужно вида DEVSEC-123)")
+        if not text:
+            raise JiraError("пустой текст комментария")
+        if len(text) > MAX_TEXT:
+            raise JiraError(f"текст длиннее {MAX_TEXT} символов — сократите")
+        allowed = self.allowed_projects()
+        project = key.rsplit("-", 1)[0]
+        if allowed and project not in allowed:
+            raise JiraError(
+                f"в проект {project} писать не разрешено (JIRA_WRITE_PROJECTS: "
+                f"{', '.join(sorted(allowed))})"
+            )
+
+        jira = self.jira_factory()
+        issue = jira.request("GET", f"/rest/api/2/issue/{key}", fields="summary,status")
+        fields = issue.get("fields") or {}
+        summary = fields.get("summary") or "?"
+        status = (fields.get("status") or {}).get("name") or "?"
+
+        if len(self.drafts) >= MAX_DRAFTS:
+            self.drafts.pop(next(iter(self.drafts)))
+        draft_id = uuid.uuid4().hex[:8]
+        self.drafts[draft_id] = {"key": key, "text": text, "summary": summary}
+
+        return (
+            f"ЧЕРНОВИК {draft_id} — в Jira ещё НИЧЕГО не отправлено.\n"
+            f"Задача: {key} «{summary}» (статус: {status})\n"
+            f"Комментарий:\n-----\n{text}\n-----\n"
+            "Покажи пользователю задачу и текст полностью и спроси «Отправить?». "
+            f"Только после явного «да» вызови jira_comment_send с draft_id={draft_id}. "
+            "Если просят поправить — вызови jira_comment_draft заново с новым текстом."
+        )
+
+    def send(self, draft_id: str) -> str:
+        d = self.drafts.pop((draft_id or "").strip(), None)
+        if d is None:
+            raise JiraError(
+                "черновик не найден или уже отправлен. Сначала jira_comment_draft, "
+                "покажи текст пользователю, и только потом отправка"
+            )
+        body = md_to_wiki(d["text"])
+        footer = os.getenv("JIRA_COMMENT_FOOTER", "").strip()
+        if footer:
+            body = f"{body}\n\n{footer}"
+
+        jira = self.jira_factory()
+        res = jira.request("POST", f"/rest/api/2/issue/{d['key']}/comment", body={"body": body})
+        cid = res.get("id", "?")
+        link = f"{jira.base}/browse/{d['key']}?focusedCommentId={cid}"
+        audit(d["key"], cid, body)
+        return f"Отправлено: комментарий {cid} в {d['key']} «{d['summary']}».\nСсылка: {link}"
+
+
+def audit(key, comment_id, body):
+    """Журнал отправленного у пользователя: что, куда и когда ушло от его имени."""
+    path = Path(os.getenv("JIRA_AUDIT_LOG", "") or Path.home() / ".local-ai" / "jira_comments.log")
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        rec = {
+            "time": datetime.datetime.now().isoformat(timespec="seconds"),
+            "key": key,
+            "comment_id": comment_id,
+            "chars": len(body),
+            "text": body[:500],
+        }
+        with open(path, "a", encoding="utf-8") as fh:
+            fh.write(json.dumps(rec, ensure_ascii=False) + "\n")
+    except OSError as e:
+        log(f"журнал не записан: {e}")
+
+
+TOOL_DEFS = [
+    {
+        "name": "jira_comment_draft",
+        "description": (
+            "Подготовить комментарий в задачу Jira. Вызывай, когда пользователь просит "
+            "«отпиши в задачу», «оставь комментарий в jira». В Jira НЕ пишет: возвращает "
+            "черновик, который надо показать пользователю целиком и спросить «Отправить?». "
+            "Ключ задачи бери только из слов пользователя; если его нет — спроси. "
+            "Текст пиши кратко, по делу, от первого лица пользователя."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "key": {"type": "string", "description": "ключ задачи, например DEVSEC-123"},
+                "text": {"type": "string", "description": "текст комментария (можно Markdown)"},
+            },
+            "required": ["key", "text"],
+        },
+    },
+    {
+        "name": "jira_comment_send",
+        "description": (
+            "Отправить в Jira черновик из jira_comment_draft. Вызывай ТОЛЬКО после того, "
+            "как пользователь увидел черновик и явно ответил «да» / «отправляй»."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "draft_id": {"type": "string", "description": "номер черновика из jira_comment_draft"},
+            },
+            "required": ["draft_id"],
+        },
+    },
+]
+
+
+# ------------------------------------------------------- MCP по stdio
+
+
+def log(msg):
+    print(f"[{SERVER_NAME}] {msg}", file=sys.stderr, flush=True)
+
+
+def handle(msg: dict, tools: Tools):
+    """Один запрос JSON-RPC -> ответ (или None для уведомлений)."""
+    method = msg.get("method")
+    mid = msg.get("id")
+    if mid is None:  # уведомление: notifications/initialized и т.п.
+        return None
+
+    def ok(result):
+        return {"jsonrpc": "2.0", "id": mid, "result": result}
+
+    if method == "initialize":
+        version = (msg.get("params") or {}).get("protocolVersion") or "2024-11-05"
+        return ok(
+            {
+                "protocolVersion": version,
+                "capabilities": {"tools": {}},
+                "serverInfo": {"name": SERVER_NAME, "version": SERVER_VERSION},
+            }
+        )
+    if method == "ping":
+        return ok({})
+    if method == "tools/list":
+        return ok({"tools": TOOL_DEFS})
+    if method == "tools/call":
+        params = msg.get("params") or {}
+        name = params.get("name")
+        args = params.get("arguments") or {}
+        try:
+            if name == "jira_comment_draft":
+                text = tools.draft(args.get("key", ""), args.get("text", ""))
+            elif name == "jira_comment_send":
+                text = tools.send(args.get("draft_id", ""))
+            else:
+                raise JiraError(f"нет такого инструмента: {name}")
+            return ok({"content": [{"type": "text", "text": text}]})
+        except JiraError as e:
+            return ok({"content": [{"type": "text", "text": f"Ошибка: {e}"}], "isError": True})
+    return {"jsonrpc": "2.0", "id": mid, "error": {"code": -32601, "message": f"unknown method {method}"}}
+
+
+def serve():
+    tools = Tools()
+    out = sys.stdout.buffer
+    for raw in sys.stdin.buffer:
+        line = raw.decode("utf-8", "replace").strip()
+        if not line:
+            continue
+        try:
+            msg = json.loads(line)
+        except json.JSONDecodeError:
+            log(f"не JSON: {line[:100]}")
+            continue
+        try:
+            resp = handle(msg, tools)
+        except Exception as e:  # не роняем сервер из-за одного запроса
+            log(f"сбой: {type(e).__name__}: {e}")
+            resp = {"jsonrpc": "2.0", "id": msg.get("id"), "error": {"code": -32603, "message": str(e)}}
+        if resp is not None:
+            out.write((json.dumps(resp, ensure_ascii=False) + "\n").encode("utf-8"))
+            out.flush()
+
+
+def check(key):
+    """Ручная проверка доступа: читает задачу, ничего не пишет."""
+    try:
+        jira = env_jira()
+        issue = jira.request("GET", f"/rest/api/2/issue/{key.upper()}", fields="summary,status")
+        f = issue.get("fields") or {}
+        me = jira.request("GET", "/rest/api/2/myself")
+        print(f"Токен принят: {me.get('displayName')} ({me.get('name')})")
+        print(f"{key.upper()}: «{f.get('summary')}», статус {(f.get('status') or {}).get('name')}")
+        allowed = Tools().allowed_projects()
+        print(f"Писать можно в: {', '.join(sorted(allowed)) if allowed else 'любой проект'}")
+    except JiraError as e:
+        print(f"Ошибка: {e}")
+        sys.exit(1)
+
+
+if __name__ == "__main__":
+    if len(sys.argv) == 3 and sys.argv[1] == "--check":
+        check(sys.argv[2])
+    else:
+        serve()

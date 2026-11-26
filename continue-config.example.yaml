@@ -94,6 +94,20 @@ mcpServers:
     type: streamable-http
     url: http://АДРЕС-СЕРВЕРА:8012/mcp
 
+  # Комментарии в Jira («отпиши в задачу DEVSEC-12: ...»). Единственная запись
+  # во всём стеке, поэтому живёт НЕ на сервере, а у пользователя, с ЕГО токеном:
+  # автор комментария — он сам. Сначала черновик, отправка — после «да».
+  # В Continue на jira_comment_send поставить политику «Ask first».
+  # Раскомментировать и подставить путь к скрипту и свой токен:
+  # - name: jira-comments
+  #   type: stdio
+  #   command: py
+  #   args: ["-3", "C:/путь/LOCAL-AI/local/jira_comment_mcp.py"]
+  #   env:
+  #     JIRA_URL: https://jira.company.local
+  #     JIRA_TOKEN: ЛИЧНЫЙ-ТОКЕН
+  #     JIRA_WRITE_PROJECTS: DEVSEC
+
 # Правила склеиваются в системный промпт для Agent, Chat и Edit.
 # Копия из continue-rules.yaml — при правке менять в обоих местах.
 # Каждое закрывает конкретную проблему, найденную на замерах: ответ

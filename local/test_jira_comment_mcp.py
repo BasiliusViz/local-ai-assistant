@@ -1,0 +1,117 @@
+"""Тесты jira_comment_mcp на фейковой Jira: python -m pytest local -q"""
+
+import json
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+sys.path.insert(0, str(Path(__file__).parent))
+import jira_comment_mcp as m  # noqa: E402
+
+
+class FakeJira:
+    base = "https://jira.test"
+
+    def __init__(self):
+        self.calls = []
+
+    def request(self, method, path, body=None, **params):
+        self.calls.append((method, path, body))
+        if method == "GET":
+            return {"fields": {"summary": "Починить вход", "status": {"name": "В работе"}}}
+        return {"id": "10500"}
+
+
+@pytest.fixture
+def env(monkeypatch, tmp_path):
+    monkeypatch.setenv("JIRA_AUDIT_LOG", str(tmp_path / "audit.log"))
+    monkeypatch.delenv("JIRA_WRITE_PROJECTS", raising=False)
+    monkeypatch.delenv("JIRA_COMMENT_FOOTER", raising=False)
+    fake = FakeJira()
+    return fake, m.Tools(lambda: fake), tmp_path
+
+
+def draft_id(text):
+    return text.split()[1]
+
+
+def test_draft_does_not_write(env):
+    fake, tools, _ = env
+    out = tools.draft("devsec-12", "Готово")
+    assert "НИЧЕГО не отправлено" in out and "DEVSEC-12" in out and "Починить вход" in out
+    assert [c[0] for c in fake.calls] == ["GET"]
+
+
+def test_send_posts_exact_text_once(env):
+    fake, tools, tmp = env
+    did = draft_id(tools.draft("DEVSEC-12", "Сделал **фикс**"))
+    out = tools.send(did)
+    assert "10500" in out and "focusedCommentId=10500" in out
+    method, path, body = fake.calls[-1]
+    assert (method, path) == ("POST", "/rest/api/2/issue/DEVSEC-12/comment")
+    assert body == {"body": "Сделал *фикс*"}
+    assert "DEVSEC-12" in (tmp / "audit.log").read_text(encoding="utf-8")
+    with pytest.raises(m.JiraError):  # черновик одноразовый
+        tools.send(did)
+
+
+def test_send_without_draft_refused(env):
+    fake, tools, _ = env
+    with pytest.raises(m.JiraError):
+        tools.send("deadbeef")
+    assert fake.calls == []
+
+
+@pytest.mark.parametrize("key", ["", "DEVSEC", "devsec 12", "12-DEVSEC", "A-1; DROP"])
+def test_bad_key(env, key):
+    _, tools, _ = env
+    with pytest.raises(m.JiraError):
+        tools.draft(key, "текст")
+
+
+def test_project_allowlist(env, monkeypatch):
+    fake, tools, _ = env
+    monkeypatch.setenv("JIRA_WRITE_PROJECTS", "PLAT, devsec")
+    tools.draft("DEVSEC-1", "ок")
+    with pytest.raises(m.JiraError, match="не разрешено"):
+        tools.draft("HR-1", "ок")
+    assert len(fake.calls) == 1
+
+
+def test_footer(env, monkeypatch):
+    fake, tools, _ = env
+    monkeypatch.setenv("JIRA_COMMENT_FOOTER", "_написано с ИИ-ассистентом_")
+    tools.send(draft_id(tools.draft("DEVSEC-1", "ок")))
+    assert fake.calls[-1][2]["body"] == "ок\n\n_написано с ИИ-ассистентом_"
+
+
+def test_md_to_wiki():
+    src = "## Итог\n1. первое\n2. второе\n- пункт\nсм. `cfg.py` и [доку](https://x.local/a)\n```python\nx = 1  # **не трогать**\n```"
+    assert m.md_to_wiki(src) == (
+        "h2. Итог\n# первое\n# второе\n- пункт\nсм. {{cfg.py}} и [доку|https://x.local/a]\n"
+        "{code:python}\nx = 1  # **не трогать**\n{code}"
+    )
+
+
+def test_stdio_protocol():
+    """Сервер отвечает по stdio так, как ждёт Continue: initialize, список, ошибка без env."""
+    reqs = [
+        {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2025-03-26"}},
+        {"jsonrpc": "2.0", "method": "notifications/initialized"},
+        {"jsonrpc": "2.0", "id": 2, "method": "tools/list"},
+        {"jsonrpc": "2.0", "id": 3, "method": "tools/call",
+         "params": {"name": "jira_comment_send", "arguments": {"draft_id": "x"}}},
+    ]
+    stdin = "\n".join(json.dumps(r, ensure_ascii=False) for r in reqs) + "\n"
+    env = {k: v for k, v in __import__("os").environ.items() if not k.startswith("JIRA_")}
+    res = subprocess.run(
+        [sys.executable, str(Path(m.__file__))], input=stdin.encode("utf-8"),
+        capture_output=True, timeout=20, env=env,
+    )
+    lines = [json.loads(x) for x in res.stdout.decode("utf-8").splitlines()]
+    assert [x["id"] for x in lines] == [1, 2, 3]
+    assert lines[0]["result"]["protocolVersion"] == "2025-03-26"
+    assert {t["name"] for t in lines[1]["result"]["tools"]} == {"jira_comment_draft", "jira_comment_send"}
+    assert lines[2]["result"]["isError"] is True
