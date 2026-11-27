@@ -32,6 +32,12 @@
    ```
 
    Ждём «Токен принят: <имя>» и название задачи.
+
+   Весь путь без Continue — черновик, «да» в консоли, комментарий:
+
+   ```powershell
+   py -3 C:\tools\jira_comment_mcp.py --try DEVSEC-12 "проверка, не обращайте внимания"
+   ```
 5. В `~/.continue/config.yaml`, раздел `mcpServers`:
 
    ```yaml

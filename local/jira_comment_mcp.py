@@ -24,7 +24,8 @@
                           доверяет сертификату Jira
 
 Проверка без Continue:
-    python local/jira_comment_mcp.py --check DEVSEC-123
+    python local/jira_comment_mcp.py --check DEVSEC-123          только чтение
+    python local/jira_comment_mcp.py --try DEVSEC-123 "текст"    черновик -> «да» -> комментарий
 """
 
 import base64
@@ -374,8 +375,30 @@ def check(key):
         sys.exit(1)
 
 
+def try_comment(key, text, answer=input, tools=None):
+    """Весь путь без Continue и модели: черновик -> «да» в консоли -> комментарий.
+    Те же проверки, что у инструментов: другого способа писать в Jira нет."""
+    tools = tools or Tools()
+    try:
+        out = tools.draft(key, text)
+        print(out.split("Покажи пользователю")[0].rstrip())
+        draft_id = out.split()[1]
+        if answer("Отправить? (да/нет): ").strip().lower() not in ("да", "д", "yes", "y"):
+            print("Не отправлено.")
+            return
+        print(tools.send(draft_id, key, text))
+    except JiraError as e:
+        print(f"Ошибка: {e}")
+        sys.exit(1)
+
+
 if __name__ == "__main__":
+    if sys.platform == "win32":  # кириллица в консоли Windows
+        for s in (sys.stdin, sys.stdout):
+            s.reconfigure(encoding="utf-8")  # type: ignore[attr-defined]
     if len(sys.argv) == 3 and sys.argv[1] == "--check":
         check(sys.argv[2])
+    elif len(sys.argv) == 4 and sys.argv[1] == "--try":
+        try_comment(sys.argv[2], sys.argv[3])
     else:
         serve()

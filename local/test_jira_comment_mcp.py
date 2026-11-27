@@ -139,3 +139,13 @@ def test_untrusted_summary(env):
     assert "\n" not in line and "\x00" not in line and line.count("»") == 1
     assert len(line) < 200
     assert "  статус: ok ok" in out
+
+
+def test_try_comment(env, capsys):
+    fake, tools, _ = env
+    m.try_comment("DEVSEC-1", "тест", answer=lambda _: "нет", tools=tools)
+    assert "Не отправлено" in capsys.readouterr().out
+    assert [c[0] for c in fake.calls] == ["GET"]
+    m.try_comment("DEVSEC-1", "тест", answer=lambda _: "да", tools=tools)
+    assert "Отправлено" in capsys.readouterr().out
+    assert fake.calls[-1][0] == "POST"
