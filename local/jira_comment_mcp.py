@@ -26,6 +26,11 @@
 Проверка без Continue:
     python local/jira_comment_mcp.py --check DEVSEC-123          только чтение
     python local/jira_comment_mcp.py --try DEVSEC-123 "текст"    черновик -> «да» -> комментарий
+    python local/jira_comment_mcp.py --my                         мои открытые задачи
+    python local/jira_comment_mcp.py --analyze DEVSEC-123         пачка для анализа (или номер)
+
+Мои задачи и анализ (jira_my_issues, jira_analyze) — в jira_tasks.py, там же
+переменные KB_URL и ANALYZE_BUDGET.
 """
 
 import base64
@@ -42,8 +47,10 @@ import uuid
 from pathlib import Path
 from typing import Any
 
+import jira_tasks  # мои задачи и анализ задачи — только чтение
+
 SERVER_NAME = "jira-comments"
-SERVER_VERSION = "1.0"
+SERVER_VERSION = "1.1"
 TIMEOUT = 30
 MAX_TEXT = 30000  # у Jira предел 32767 символов, оставляем место под приписку
 MAX_DRAFTS = 20
@@ -144,9 +151,10 @@ def md_to_wiki(text: str) -> str:
 
 
 class Tools:
-    def __init__(self, jira_factory=env_jira):
+    def __init__(self, jira_factory=env_jira, kb_factory=jira_tasks.env_kb):
         self.jira_factory = jira_factory
         self.drafts: dict = {}
+        self.tasks = jira_tasks.Tasks(jira_factory, kb_factory)
 
     def allowed_projects(self):
         raw = os.getenv("JIRA_WRITE_PROJECTS", "")
@@ -285,7 +293,7 @@ TOOL_DEFS = [
             "required": ["draft_id", "key", "text"],
         },
     },
-]
+] + jira_tasks.TOOL_DEFS
 
 
 # ------------------------------------------------------- MCP по stdio
@@ -329,10 +337,14 @@ def handle(msg: dict, tools: Tools):
                 text = tools.send(
                     args.get("draft_id", ""), args.get("key", ""), args.get("text", "")
                 )
+            elif name == "jira_my_issues":
+                text = tools.tasks.my_issues()
+            elif name == "jira_analyze":
+                text = tools.tasks.analyze(args.get("issue", ""))
             else:
                 raise JiraError(f"нет такого инструмента: {name}")
             return ok({"content": [{"type": "text", "text": text}]})
-        except JiraError as e:
+        except (JiraError, jira_tasks.TaskError) as e:
             return ok({"content": [{"type": "text", "text": f"Ошибка: {e}"}], "isError": True})
     return {"jsonrpc": "2.0", "id": mid, "error": {"code": -32601, "message": f"unknown method {method}"}}
 
@@ -392,6 +404,22 @@ def try_comment(key, text, answer=input, tools=None):
         sys.exit(1)
 
 
+def read_only(mode, issue=""):
+    """--my и --analyze: то же, что получит модель, без Continue. Только чтение.
+    --analyze N берёт номер из списка, поэтому сначала читает список."""
+    tools = Tools()
+    try:
+        if mode == "--my" or issue.strip().isdigit():
+            print(tools.tasks.my_issues())
+        if mode == "--analyze":
+            out = tools.tasks.analyze(issue)
+            limit = os.getenv("ANALYZE_BUDGET") or jira_tasks.DEFAULT_BUDGET
+            print(f"\n{out}\n\n[{len(out)} символов из {limit}]")
+    except (JiraError, jira_tasks.TaskError) as e:
+        print(f"Ошибка: {e}")
+        sys.exit(1)
+
+
 if __name__ == "__main__":
     if sys.platform == "win32":  # кириллица в консоли Windows
         for s in (sys.stdin, sys.stdout):
@@ -400,5 +428,7 @@ if __name__ == "__main__":
         check(sys.argv[2])
     elif len(sys.argv) == 4 and sys.argv[1] == "--try":
         try_comment(sys.argv[2], sys.argv[3])
+    elif len(sys.argv) in (2, 3) and sys.argv[1] in ("--my", "--analyze"):
+        read_only(sys.argv[1], sys.argv[2] if len(sys.argv) == 3 else "")
     else:
         serve()

@@ -1,3 +1,52 @@
+# Мои задачи и анализ задачи Jira — у себя на машине
+
+27.11.2026. `jira_my_issues` и `jira_analyze` в том же `local/jira_comment_mcp.py`.
+Сервер не трогаем. PowerShell, токен — как для комментариев.
+
+Шаг 1. Как `kb` отвечает по HTTP (ждём JSON, не поток SSE; `GET` висит — только POST):
+
+```powershell
+curl.exe -s -i -X POST http://<сервер>:8010/mcp -H "Content-Type: application/json" -H "Accept: application/json, text/event-stream" -d '{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\"}'
+```
+
+Ждём: `Content-Type: application/json` и список инструментов с `code_search`.
+Если `text/event-stream` — тоже работает, но напишите мне.
+
+Шаг 2. Мои задачи (только чтение):
+
+```powershell
+$env:JIRA_URL="https://jira.company.local"; $env:JIRA_TOKEN="<токен>"; py -3 local\jira_comment_mcp.py --my
+```
+
+Ждём: список «1. KEY — название (статус)», только ваши незакрытые.
+
+Шаг 3. Пачка для анализа — то, что получит модель:
+
+```powershell
+$env:KB_URL="http://<сервер>:8010/mcp"; py -3 local\jira_comment_mcp.py --analyze <номер задачи>
+```
+
+Ждём: разделы ЗАДАЧА, ДОКУМЕНТАЦИЯ, КОД, ШАБЛОН РАЗБОРА; в конце
+«[N символов из 10000]», N не больше 10000. В КОД и ДОКУМЕНТАЦИИ — найденное,
+а не «kb недоступен». Эпик пустой, хотя он есть, — задать
+`$env:JIRA_EPIC_FIELD="customfield_<id>"` (id — `local\jira_probe.py`).
+
+Шаг 4. В `~/.continue/config.yaml`: в блок `jira-comments` добавить
+`KB_URL: http://<сервер>:8010/mcp`; в `rules:` — правило «Свои задачи» из
+`continue-rules.yaml` (или OWN TASKS из `continue-rules.v2.yaml`).
+Перезапустить VS Code.
+
+Шаг 5. Проверка в Continue, режим Agent:
+
+- [ ] `мои задачи` — список цифрами, без меню «Где искать?», без jira_query
+- [ ] `анализ задачи 2` — один вызов jira_analyze, разбор по шести пунктам, файлы и ссылки только из пачки
+- [ ] `разбери <ключ>` — то же по ключу
+- [ ] `закинь разбор в комментарий` — черновик jira_comment_draft с разбором, «Отправить?»; без «да» в Jira пусто
+- [ ] задача с длинным описанием — ответ не обрывается на двух символах (окно не переполнено)
+- [ ] `анализ задачи 7` в новом чате без списка — просит сначала «мои задачи» или ключ
+
+---
+
 # Комментарии в Jira из Continue — у себя на машине
 
 26.11.2026. `local/jira_comment_mcp.py`: черновик -> «да» -> комментарий.

@@ -105,7 +105,7 @@ def test_stdio_protocol():
          "params": {"name": "jira_comment_send", "arguments": {"draft_id": "x"}}},
     ]
     stdin = "\n".join(json.dumps(r, ensure_ascii=False) for r in reqs) + "\n"
-    env = {k: v for k, v in __import__("os").environ.items() if not k.startswith("JIRA_")}
+    env = {k: v for k, v in __import__("os").environ.items() if not k.startswith(("JIRA_", "KB_"))}
     res = subprocess.run(
         [sys.executable, str(Path(m.__file__))], input=stdin.encode("utf-8"),
         capture_output=True, timeout=20, env=env,
@@ -113,7 +113,8 @@ def test_stdio_protocol():
     lines = [json.loads(x) for x in res.stdout.decode("utf-8").splitlines()]
     assert [x["id"] for x in lines] == [1, 2, 3]
     assert lines[0]["result"]["protocolVersion"] == "2025-03-26"
-    assert {t["name"] for t in lines[1]["result"]["tools"]} == {"jira_comment_draft", "jira_comment_send"}
+    assert {t["name"] for t in lines[1]["result"]["tools"]} == {
+        "jira_comment_draft", "jira_comment_send", "jira_my_issues", "jira_analyze"}
     assert lines[2]["result"]["isError"] is True
 
 
