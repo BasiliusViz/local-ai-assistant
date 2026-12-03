@@ -10,6 +10,7 @@
 | Файл | Что делает |
 |---|---|
 | `jira_comment_mcp.py` | MCP-сервер для Continue (stdio): комментарии в задачи Jira, мои задачи, анализ задачи |
+| `jira_fields.py` | какие поля есть у задачи: id, название, тип, обязательное, заполнено — без значений |
 | `jira_tasks.py` | `jira_my_issues` и `jira_analyze` (только чтение), клиент MCP `kb` по HTTP |
 | `jira_probe.py` | разведка формы создания задачи: поля, эпики, спринты (только чтение) |
 | `test_*.py` | тесты на фейковых Jira и kb: `python -m pytest local -q -p no:anyio` |
