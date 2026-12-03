@@ -29,3 +29,7 @@ Thumbs.db
 *.log
 cb/
 cb-excluded/
+
+# Личный токен Jira для скриптов local/ (образец — local/jira.env.example)
+local/jira.env
+local/jira_fields_*.txt

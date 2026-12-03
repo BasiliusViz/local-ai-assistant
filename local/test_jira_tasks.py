@@ -270,6 +270,7 @@ def test_stdio_analyze_tools():
     ]
     stdin = "\n".join(json.dumps(r) for r in reqs) + "\n"
     env = {k: v for k, v in os.environ.items() if not k.startswith(("JIRA_", "KB_"))}
+    env["JIRA_ENV_FILE"] = "нет-такого-файла.env"  # не брать настоящий local/jira.env
     res = subprocess.run([sys.executable, str(Path(m.__file__))], input=stdin.encode(),
                          capture_output=True, timeout=20, env=env)
     lines = [json.loads(x) for x in res.stdout.decode("utf-8").splitlines()]

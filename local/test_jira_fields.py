@@ -53,3 +53,23 @@ def test_filled_only_and_no_edit_rights():
 
 def test_bad_args(capsys):
     assert f.main([]) == 2 and f.main(["не ключ"]) == 2
+
+
+def test_env_file(tmp_path, monkeypatch):
+    """local/jira.env: значения подхватываются, переменные окружения главнее."""
+    p = tmp_path / "jira.env"
+    p.write_text('﻿# коммент\nJIRA_URL="https://jira.test"\nJIRA_TOKEN=abc\nKB_URL=\n', encoding="utf-8")
+    monkeypatch.setenv("JIRA_URL", "")  # пустое = не задано; monkeypatch вернёт как было
+    monkeypatch.setenv("KB_URL", "")
+    monkeypatch.setenv("JIRA_TOKEN", "из-окружения")
+    m.load_env_file(p)
+    import os
+    assert os.environ["JIRA_URL"] == "https://jira.test" and os.environ["JIRA_TOKEN"] == "из-окружения"
+
+
+def test_interactive_key(monkeypatch, tmp_path, capsys):
+    monkeypatch.setattr(f, "env_jira", lambda: FakeJira())
+    monkeypatch.setattr(f, "__file__", str(tmp_path / "jira_fields.py"))
+    answers = iter(["plat-3", ""])
+    assert f.main([], ask=lambda _: next(answers)) == 0
+    assert (tmp_path / "jira_fields_PLAT-3.txt").read_text(encoding="utf-8").count("SpGcCoefficient") == 0

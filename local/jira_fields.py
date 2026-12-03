@@ -5,13 +5,15 @@
 Сами значения (тексты, эпики, спринты, люди) не печатаются — вывод можно
 переслать, при желании заменив чувствительные названия на XXX.
 
-Запуск (PowerShell):
-    $env:JIRA_URL="https://jira.company.local"; $env:JIRA_TOKEN="<токен>"
+Настройка один раз: скопировать local/jira.env.example в local/jira.env
+(он в .gitignore) и вписать JIRA_URL и JIRA_TOKEN.
+
+Запуск: двойной щелчок по файлу — спросит ключ задачи. Или:
     py -3 local\\jira_fields.py DEVSEC-123            все поля
     py -3 local\\jira_fields.py DEVSEC-123 --filled   только заполненные
+Таблица сохраняется в local/jira_fields_<КЛЮЧ>.txt (тоже в .gitignore).
 
-Берите типичную задачу, где всё заполнено. Переменные — как у
-jira_comment_mcp.py (JIRA_URL, JIRA_TOKEN, JIRA_CA).
+Берите типичную задачу, где всё заполнено.
 """
 
 import sys
@@ -67,20 +69,32 @@ def render(items, only_filled=False) -> str:
     return "\n".join(lines)
 
 
-def main(argv):
+def main(argv, ask=None):
     args = [a for a in argv if not a.startswith("--")]
+    only_filled = "--filled" in argv
+    if not args and ask:  # запуск двойным щелчком: спросить ключ
+        args = [ask("Ключ задачи (например PLAT-123): ").strip()]
+        only_filled = ask("Только заполненные поля? (да/нет) [да]: ").strip().lower() in ("", "да", "д", "y", "yes")
     if len(args) != 1 or not KEY_RE.match(args[0].upper()):
         print(__doc__)
         return 2
     try:
-        print(render(rows(env_jira(), args[0].upper()), only_filled="--filled" in argv))
+        out = render(rows(env_jira(), args[0].upper()), only_filled=only_filled)
     except JiraError as e:
         print(f"Ошибка: {e}")
         return 1
+    print(out)
+    report = Path(__file__).with_name(f"jira_fields_{args[0].upper()}.txt")
+    report.write_text(out + "\n", encoding="utf-8")
+    print(f"Сохранено: {report}")
     return 0
 
 
 if __name__ == "__main__":
     if sys.platform == "win32":
-        sys.stdout.reconfigure(encoding="utf-8")  # type: ignore[attr-defined]
-    sys.exit(main(sys.argv[1:]))
+        for s in (sys.stdin, sys.stdout):
+            s.reconfigure(encoding="utf-8")  # type: ignore[attr-defined]
+    code = main(sys.argv[1:], ask=input)
+    if len(sys.argv) == 1:  # двойной щелчок: не закрывать окно сразу
+        input("\nEnter — закрыть")
+    sys.exit(code)

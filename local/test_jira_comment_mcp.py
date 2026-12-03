@@ -106,6 +106,7 @@ def test_stdio_protocol():
     ]
     stdin = "\n".join(json.dumps(r, ensure_ascii=False) for r in reqs) + "\n"
     env = {k: v for k, v in __import__("os").environ.items() if not k.startswith(("JIRA_", "KB_"))}
+    env["JIRA_ENV_FILE"] = "нет-такого-файла.env"  # не брать настоящий local/jira.env
     res = subprocess.run(
         [sys.executable, str(Path(m.__file__))], input=stdin.encode("utf-8"),
         capture_output=True, timeout=20, env=env,

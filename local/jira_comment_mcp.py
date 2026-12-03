@@ -99,12 +99,35 @@ class Jira:
             raise JiraError(f"Jira недоступна: {e}") from None
 
 
+ENV_FILE = Path(__file__).with_name("jira.env")  # в .gitignore: токен не уедет в git
+
+
+def load_env_file(path=None):
+    """Ручной запуск без PowerShell: JIRA_URL=..., JIRA_TOKEN=... из local/jira.env.
+    Переменные окружения (env конфига Continue) главнее файла.
+    JIRA_ENV_FILE — другой путь (тесты так отключают настоящий файл)."""
+    path = path or os.getenv("JIRA_ENV_FILE") or ENV_FILE
+    try:
+        lines = Path(path).read_text(encoding="utf-8-sig").splitlines()
+    except OSError:
+        return
+    for line in lines:
+        name, sep, value = line.strip().partition("=")
+        name = name.strip()
+        if sep and name and not name.startswith("#") and not os.getenv(name):
+            os.environ[name] = value.strip().strip('"').strip("'")
+
+
 def env_jira() -> Jira:
+    load_env_file()
     url = os.getenv("JIRA_URL", "").strip()
     token = os.getenv("JIRA_TOKEN", "").strip()
     user = os.getenv("JIRA_USER", "").strip()
     if not url or not (token or user):
-        raise JiraError("не заданы JIRA_URL и JIRA_TOKEN в env конфига Continue")
+        raise JiraError(
+            "не заданы JIRA_URL и JIRA_TOKEN: в env конфига Continue или в local/jira.env "
+            "(образец — local/jira.env.example)"
+        )
     return Jira(url, token, user, os.getenv("JIRA_PASSWORD", ""), os.getenv("JIRA_CA", ""))
 
 
