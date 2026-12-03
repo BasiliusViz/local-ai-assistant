@@ -16,11 +16,23 @@
 Берите типичную задачу, где всё заполнено.
 """
 
+import os
 import sys
 from pathlib import Path
 
+# ===== ВПИСАТЬ СВОЁ (для разового запуска) ====================================
+JIRA_URL = ""     # например "https://jira.company.local"
+JIRA_TOKEN = ""   # личный токен. После запуска СОТРИТЕ его и не коммитьте файл
+ISSUE_KEY = ""    # ключ типичной задачи, например "PLAT-123"; пусто — спросит
+# ==============================================================================
+
 sys.path.insert(0, str(Path(__file__).parent))
 from jira_comment_mcp import KEY_RE, JiraError, env_jira  # noqa: E402
+
+if JIRA_URL:
+    os.environ["JIRA_URL"] = JIRA_URL
+if JIRA_TOKEN:
+    os.environ["JIRA_TOKEN"] = JIRA_TOKEN
 
 
 def filled(value) -> bool:
@@ -72,7 +84,9 @@ def render(items, only_filled=False) -> str:
 def main(argv, ask=None):
     args = [a for a in argv if not a.startswith("--")]
     only_filled = "--filled" in argv
-    if not args and ask:  # запуск двойным щелчком: спросить ключ
+    if not args and ISSUE_KEY:
+        args, only_filled = [ISSUE_KEY], True
+    elif not args and ask:  # запуск двойным щелчком: спросить ключ
         args = [ask("Ключ задачи (например PLAT-123): ").strip()]
         only_filled = ask("Только заполненные поля? (да/нет) [да]: ").strip().lower() in ("", "да", "д", "y", "yes")
     if len(args) != 1 or not KEY_RE.match(args[0].upper()):
