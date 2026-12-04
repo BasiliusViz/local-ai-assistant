@@ -105,7 +105,7 @@ def env(monkeypatch, tmp_path):
     monkeypatch.setenv("JIRA_CREATE_PROJECT", "DEVSEC")
     monkeypatch.setenv("JIRA_TEAM_GROUP", "dev-sec")
     for v in ("JIRA_WRITE_PROJECTS", "JIRA_CREATE_TYPE", "JIRA_CREATE_PRIORITY", "JIRA_BOARD",
-              "JIRA_EPIC_FIELD", "JIRA_SPRINT_FIELD", "JIRA_SP_FIELD"):
+              "JIRA_EPIC_FIELD", "JIRA_SPRINT_FIELD", "JIRA_SP_FIELD", "KB_URL"):
         monkeypatch.delenv(v, raising=False)
     fake = FakeJira()
     return fake, m.Tools(lambda: fake), tmp_path

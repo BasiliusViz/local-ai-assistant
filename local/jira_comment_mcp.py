@@ -184,7 +184,7 @@ class Tools:
         self.jira_factory = jira_factory
         self.drafts: dict = {}
         self.tasks = jira_tasks.Tasks(jira_factory, kb_factory)
-        self.creator = jira_create.Creator(jira_factory, md_to_wiki)
+        self.creator = jira_create.Creator(jira_factory, md_to_wiki, kb_factory)
         self.bulk = jira_bulk.Bulk(jira_factory, self.creator, self.tasks, md_to_wiki, audit)
 
     def allowed_projects(self):

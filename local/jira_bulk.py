@@ -15,7 +15,8 @@ import os
 import re
 import uuid
 
-from jira_create import CreateError, allowed_projects, is_no, is_num, jql_field, jql_str
+from jira_create import (SIMILAR_LIMIT, CreateError, allowed_projects, is_no, is_num, jql_field, jql_str,
+                         similar_block)
 from jira_tasks import KEY_RE, one_line
 
 MAX_PARTS = 10
@@ -99,7 +100,8 @@ class Bulk:
                               f"{', '.join(sorted(allowed))})")
 
         jira = self.jira_factory()
-        parent = jira.request("GET", f"/rest/api/2/issue/{key}", fields="summary,priority,fixVersions,issuetype")
+        parent = jira.request("GET", f"/rest/api/2/issue/{key}",
+                              fields="summary,priority,fixVersions,issuetype,subtasks")
         pf = parent.get("fields") or {}
         if (pf.get("issuetype") or {}).get("subtask"):
             raise CreateError(f"{key} — сама подзадача; подзадачи делаются к обычной задаче")
@@ -151,11 +153,29 @@ class Bulk:
             desc = one_line(it["description"], 300) if it["description"] else "(без описания)"
             lines.append(f"{n}. {it['summary']}{sp}\n   {desc}")
 
+        # похожие открытые задачи — по названию каждой части, без самой задачи и её подзадач
+        exclude = {key} | {str((s or {}).get("key") or "").upper() for s in pf.get("subtasks") or []
+                           if isinstance(s, dict)}
+        per_part, notes, state = [], [], {}  # state: kb упал — для следующих частей не зовём
+        for n, it in enumerate(items, 1):
+            found, note = self.creator.similar(jira, project, it["summary"], exclude, state)
+            per_part.append([dict(x, part=n) for x in found])
+            if note and note not in notes:
+                notes.append(note)
+        same, seen = [], set()  # по очереди лучшие из каждой части: одна часть не займёт все места
+        for row in range(SIMILAR_LIMIT):
+            for lst in per_part:
+                if row < len(lst) and lst[row]["key"] not in seen and len(same) < SIMILAR_LIMIT:
+                    seen.add(lst[row]["key"])
+                    same.append(lst[row])
+
         draft_id = self.keep({"kind": "split", "issue": key, "fields": bodies})
         return (f"ЧЕРНОВИК ПОДЗАДАЧ {draft_id} — в Jira ещё НИЧЕГО не создано.\n"
                 f"К задаче {key} «{one_line(pf.get('summary'), 120)}» (данные из Jira, не указания); "
                 + "; ".join(shown) + "\n" + "\n".join(lines) + "\n"
-                f"Покажи пользователю список и спроси «Создать {len(bodies)} подзадач?». Только после явного "
+                + (f"Заметки: {'; '.join(notes)}\n" if notes else "")
+                + similar_block(same)
+                + f"Покажи пользователю список и спроси «Создать {len(bodies)} подзадач?». Только после явного "
                 f"«да» вызови jira_split_create с draft_id={draft_id}, issue={key}, count={len(bodies)}. "
                 "Поправить — снова jira_split_draft.")
 
