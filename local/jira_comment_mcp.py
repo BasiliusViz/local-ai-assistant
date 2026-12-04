@@ -28,9 +28,13 @@
     python local/jira_comment_mcp.py --try DEVSEC-123 "текст"    черновик -> «да» -> комментарий
     python local/jira_comment_mcp.py --my                         мои открытые задачи
     python local/jira_comment_mcp.py --analyze DEVSEC-123         пачка для анализа (или номер)
+    python local/jira_comment_mcp.py --epics                      эпики команды
+    python local/jira_comment_mcp.py --create                     задача: вопросы -> черновик -> «да»
+Подзадачи и комментарий во много задач — jira_bulk.py (только через Continue).
 
 Мои задачи и анализ (jira_my_issues, jira_analyze) — в jira_tasks.py, там же
-переменные KB_URL и ANALYZE_BUDGET.
+переменные KB_URL и ANALYZE_BUDGET. Создание задач — в jira_create.py, там же
+его переменные (JIRA_CREATE_PROJECT, JIRA_TEAM_GROUP и др.).
 """
 
 import base64
@@ -47,10 +51,12 @@ import uuid
 from pathlib import Path
 from typing import Any
 
+import jira_bulk  # подзадачи и комментарий во много задач: черновик -> «да»
+import jira_create  # создание задач: черновик -> «да» -> задача
 import jira_tasks  # мои задачи и анализ задачи — только чтение
 
 SERVER_NAME = "jira-comments"
-SERVER_VERSION = "1.1"
+SERVER_VERSION = "1.2"
 TIMEOUT = 30
 MAX_TEXT = 30000  # у Jira предел 32767 символов, оставляем место под приписку
 MAX_DRAFTS = 20
@@ -178,6 +184,8 @@ class Tools:
         self.jira_factory = jira_factory
         self.drafts: dict = {}
         self.tasks = jira_tasks.Tasks(jira_factory, kb_factory)
+        self.creator = jira_create.Creator(jira_factory, md_to_wiki)
+        self.bulk = jira_bulk.Bulk(jira_factory, self.creator, self.tasks, md_to_wiki, audit)
 
     def allowed_projects(self):
         raw = os.getenv("JIRA_WRITE_PROJECTS", "")
@@ -316,7 +324,7 @@ TOOL_DEFS = [
             "required": ["draft_id", "key", "text"],
         },
     },
-] + jira_tasks.TOOL_DEFS
+] + jira_tasks.TOOL_DEFS + jira_create.TOOL_DEFS + jira_bulk.TOOL_DEFS
 
 
 # ------------------------------------------------------- MCP по stdio
@@ -365,9 +373,13 @@ def handle(msg: dict, tools: Tools):
             elif name == "jira_analyze":
                 text = tools.tasks.analyze(args.get("issue", ""))
             else:
-                raise JiraError(f"нет такого инструмента: {name}")
+                text = jira_create.call(tools.creator, name, args)
+                if text is None:
+                    text = jira_bulk.call(tools.bulk, name, args)
+                if text is None:
+                    raise JiraError(f"нет такого инструмента: {name}")
             return ok({"content": [{"type": "text", "text": text}]})
-        except (JiraError, jira_tasks.TaskError) as e:
+        except (JiraError, jira_tasks.TaskError, jira_create.CreateError) as e:
             return ok({"content": [{"type": "text", "text": f"Ошибка: {e}"}], "isError": True})
     return {"jsonrpc": "2.0", "id": mid, "error": {"code": -32601, "message": f"unknown method {method}"}}
 
@@ -443,6 +455,49 @@ def read_only(mode, issue=""):
         sys.exit(1)
 
 
+CREATE_ANSWERS = {
+    "проект": "project", "название": "summary", "описание": "description", "тип": "type",
+    "приоритет": "priority", "версия": "version", "эпик": "epic", "спринт": "sprint",
+    "оценка": "story_points", "sp": "story_points", "поле": "extra",
+}
+
+
+def try_create(answer=input, tools=None):
+    """Создание задачи без Continue и модели: вопросы в консоли -> черновик -> «да».
+    Ответы — как модели: «эпик: 2», «версия: 1», «поле: Компонент=api»."""
+    tools = tools or Tools()
+    args = {"summary": answer("Название: ").strip(), "description": answer("Описание: ").strip()}
+    try:
+        while True:
+            out = tools.creator.draft(**args)
+            if out.startswith("ЧЕРНОВИК ЗАДАЧИ"):
+                print(out.split("Покажи пользователю")[0].rstrip())
+                if answer("Создать? (да/нет): ").strip().lower() not in ("да", "д", "yes", "y"):
+                    print("Не создано.")
+                    return
+                draft_id = out.split()[2]
+                print(tools.creator.create(draft_id, tools.creator.drafts[draft_id]["project"],
+                                           args["summary"]))
+                return
+            print(out.split("\nСпроси пользователя")[0])
+            reply = answer("Ответ (например «эпик: 2, версия: 1»; пусто — выход): ").strip()
+            if not reply:
+                print("Не создано.")
+                return
+            for part in re.split(r",\s*(?=[^,=]+:)", reply):
+                name, sep, value = part.partition(":")
+                field = CREATE_ANSWERS.get(name.strip().lower())
+                if sep and field == "extra" and args.get("extra"):
+                    args["extra"] += "; " + value.strip()  # поля копятся, а не затирают друг друга
+                elif sep and field:
+                    args[field] = value.strip()
+                else:
+                    print(f"Не понял «{part}». Можно: {', '.join(CREATE_ANSWERS)}")
+    except (JiraError, jira_tasks.TaskError, jira_create.CreateError) as e:
+        print(f"Ошибка: {e}")
+        sys.exit(1)
+
+
 if __name__ == "__main__":
     if sys.platform == "win32":  # кириллица в консоли Windows
         for s in (sys.stdin, sys.stdout):
@@ -451,6 +506,14 @@ if __name__ == "__main__":
         check(sys.argv[2])
     elif len(sys.argv) == 4 and sys.argv[1] == "--try":
         try_comment(sys.argv[2], sys.argv[3])
+    elif sys.argv[1:] == ["--create"]:
+        try_create()
+    elif sys.argv[1:] == ["--epics"]:
+        try:
+            print(Tools().creator.team_epics())
+        except (JiraError, jira_create.CreateError) as e:
+            print(f"Ошибка: {e}")
+            sys.exit(1)
     elif len(sys.argv) in (2, 3) and sys.argv[1] in ("--my", "--analyze"):
         read_only(sys.argv[1], sys.argv[2] if len(sys.argv) == 3 else "")
     else:
