@@ -317,3 +317,14 @@ def test_issue_like_tool(env):
     assert "Образец: DEVSEC-40" in out and "jira_issue_like с like=DEVSEC-40" in out
     out = c.call(tools.creator, "jira_issue_like", {"like": "DEVSEC-40", "summaries": "Одна"})
     assert out.startswith("ЧЕРНОВИК ЗАДАЧИ"), out
+
+
+def test_draft_without_like_finds_sample_key(env, monkeypatch):
+    """Модель позвала jira_issue_draft без like и без проекта: ключ из названия — образец, иначе подсказка."""
+    monkeypatch.delenv("JIRA_CREATE_PROJECT", raising=False)
+    _, tools = tools_for()
+    out = tools.creator.draft(summaries=["DEVSEC-40: проверка 1", "проверка 2"])
+    assert out.startswith("ЧЕРНОВИК"), out
+    assert "Образец: DEVSEC-40" in out and "1. проверка 1" in out
+    with pytest.raises(c.CreateError, match="jira_issue_like"):
+        tools.creator.draft(summaries=["проверка 1"])

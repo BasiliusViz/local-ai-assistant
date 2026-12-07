@@ -596,6 +596,17 @@ class Creator:
             raise CreateError(f"задач {len(titles)}, в одном черновике можно не больше {MAX_BATCH}")
         if len(description) > MAX_DESCRIPTION:
             raise CreateError(f"описание длиннее {MAX_DESCRIPTION} символов — сократи")
+        if not str(like or "").strip() and not str(project or os.getenv("JIRA_CREATE_PROJECT", "")).strip():
+            # модель забыла like («X создай такие же»): ключ, оказавшийся в названиях или описании, — образец
+            found = {k.upper() for k in re.findall(r"\b[A-Za-z][A-Za-z0-9_]+-\d+\b",
+                                                   " ".join(titles + [description, str(extra or "")]))}
+            if len(found) != 1:
+                raise CreateError("проект не задан. Если просили «такую же как X», «по образцу X», «X создай "
+                                  "такие же» — вызови jira_issue_like(like=X, summaries=[названия]), проект "
+                                  "возьмётся из X. Иначе назови ключ проекта (DEVSEC)")
+            like = found.pop()
+            titles = [t for t in (re.sub(rf"\b{re.escape(like)}\b", "", x, flags=re.I).strip(" :,-—")
+                                  for x in titles) if t]
         jira = self.jira_factory()
         smp = self.sample(jira, like) if str(like or "").strip() else None
         sv = smp["fields"] if smp else {}  # поля образца
