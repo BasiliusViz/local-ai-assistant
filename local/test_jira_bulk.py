@@ -169,3 +169,25 @@ def test_write_projects_any(bulk, monkeypatch):
     assert "ЧЕРНОВИК КОММЕНТАРИЯ В 3 ЗАДАЧ" in out and "пропущены" not in out
     tools.bulk.split_draft("DEVSEC-7", PARTS)
     assert c.project_ok("ЛЮБОЙ", {"*"}) and not c.project_ok("PLAT", {"DEVSEC"})
+
+
+def test_split_copies_required_parent_fields(bulk):
+    """Обязательное своё поле формы подзадачи (коэффициент) берётся у родителя."""
+    from test_jira_create import FORM, meta
+    fake, tools, _ = bulk
+    coef = "customfield_12001"
+    fake.form = FORM + [meta(coef, "SpToHCoefficient", True, [], {"type": "number"})]
+    with pytest.raises(c.CreateError, match="SpToHCoefficient"):  # у родителя пусто — отказ, как раньше
+        tools.bulk.split_draft("DEVSEC-7", PARTS)
+    orig = fake.request
+
+    def with_coef(method, path, body=None, **params):
+        res = orig(method, path, body, **params)
+        if method == "GET" and path == "/rest/api/2/issue/DEVSEC-7":
+            res["fields"][coef] = 2.0
+        return res
+    fake.request = with_coef
+    out = tools.bulk.split_draft("DEVSEC-7", PARTS)
+    assert "SpToHCoefficient: 2 (как у задачи)" in out
+    tools.bulk.split_create(out.split()[2], "DEVSEC-7", "2")
+    assert all(x[3]["fields"][coef] == 2.0 for x in fake.calls if x[0] == "POST")

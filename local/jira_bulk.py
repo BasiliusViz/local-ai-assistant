@@ -16,7 +16,7 @@ import re
 import uuid
 
 from jira_create import (CreateError, allowed_projects, is_no, is_num, jql_field, jql_str, project_ok,
-                         similar_block)
+                         sample_value, similar_block)
 from jira_tasks import KEY_RE, one_line
 
 MAX_PARTS = 10
@@ -102,8 +102,7 @@ class Bulk:
 
         jira = self.jira_factory()
         ef = self.creator.field_id(jira, "epic")
-        parent = jira.request("GET", f"/rest/api/2/issue/{key}",
-                              fields="summary,priority,fixVersions,issuetype,subtasks" + (f",{ef}" if ef else ""))
+        parent = jira.request("GET", f"/rest/api/2/issue/{key}", fields="*all")  # и свои поля проекта
         pf = parent.get("fields") or {}
         if (pf.get("issuetype") or {}).get("subtask"):
             raise CreateError(f"{key} — сама подзадача; подзадачи делаются к обычной задаче")
@@ -141,6 +140,13 @@ class Bulk:
             if empty:
                 raise CreateError("форма требует Story Points — нет оценки у частей: " + ", ".join(empty))
         handled = {"project", "parent", "issuetype", "summary", "description", "reporter", spf} | set(common)
+        for fid, m in form.items():  # обязательные свои поля (коэффициент и т.п.) — как у задачи
+            if m["required"] and not m["default"] and fid not in handled and pf.get(fid) not in (None, "", []):
+                got = sample_value(m, pf[fid])
+                if got:
+                    common[fid] = got[0]
+                    shown.append(f"{one_line(m['name'], 40)}: {got[1]} (как у задачи)")
+                    handled.add(fid)
         need = [one_line(m["name"], 40) for fid, m in form.items()
                 if m["required"] and not m["default"] and fid not in handled]
         if need:

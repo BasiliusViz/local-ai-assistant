@@ -343,11 +343,8 @@ class Creator:
         key = str(like or "").strip().upper().lstrip("#№ ")
         if not KEY_RE.match(key):
             raise CreateError(f"«{one_line(like, 30)}» — не ключ задачи-образца (нужно вида DEVSEC-123)")
-        extra = [self.field_id(jira, k) for k in ("epic", "sprint", "sp")]
-        names = ["summary", "project", "issuetype", "priority", "fixVersions", "components", "labels",
-                 "description", "assignee"] + [x for x in extra if x]
-        try:
-            res = jira.request("GET", f"/rest/api/2/issue/{key}", fields=",".join(names))
+        try:  # все поля: свои поля проекта (коэффициенты, команда и т.п.) тоже копируются
+            res = jira.request("GET", f"/rest/api/2/issue/{key}", fields="*all")
         except Exception as err:
             raise CreateError(f"образец {key} не прочитан: {one_line(err, 150)}") from None
         f = (res or {}).get("fields") or {}
@@ -855,6 +852,21 @@ class Creator:
                     if fid and sv.get(fid) not in (None, "", []) and fid not in form]
             if lost:
                 notes.append("из образца не скопировано (нет в форме создания): " + ", ".join(lost))
+            # свои поля проекта (customfield_*), заполненные у образца: обязательные — всегда,
+            # остальные — только в том же проекте (варианты списков у проектов разные)
+            for fid, meta in form.items():
+                if fid in fields or fid in handled or sv.get(fid) in (None, "", []):
+                    continue
+                if not (fid.startswith("customfield_") or (meta["required"] and not meta["default"])):
+                    continue
+                if not same and not meta["required"]:
+                    continue
+                got = sample_value(meta, sv[fid])
+                if got is None:
+                    if meta["required"]:
+                        notes.append(f"«{one_line(meta['name'], 40)}» образца не скопировано (форма не принимает)")
+                    continue
+                fields[fid], shown[one_line(meta["name"], 40)] = got
         for fid, meta in form.items():
             if meta["required"] and not meta["default"] and fid not in fields and fid not in handled:
                 variants = ", ".join(one_line(a.get("name") or a.get("value"), 30) for a in meta["allowed"][:10])
@@ -863,7 +875,7 @@ class Creator:
                                + f". Спроси значение и передай в extra: «{one_line(meta['name'], 40)}=значение».")
 
         if missing:
-            return self.not_ready(missing, smp)
+            return self.not_ready(missing, smp, notes)
         many = len(titles) > 1
         alike, snotes = self.similar_many(jira, p, titles, {smp["key"]} if smp else (), mark=many)
         notes += snotes
@@ -898,9 +910,10 @@ class Creator:
                 + ask + "Если просят поправить — снова jira_issue_draft со всеми полями"
                 + (f" и like={smp['key']}." if smp else "."))
 
-    def not_ready(self, missing, smp=None) -> str:
+    def not_ready(self, missing, smp=None, notes=()) -> str:
         return ("ЧЕРНОВИК НЕ СОБРАН — не хватает данных, в Jira ничего не записано.\n"
                 + "\n".join(f"- {m}" for m in missing)
+                + (f"\nЗаметки: {'; '.join(notes)}" if notes else "")
                 + "\nСпроси пользователя (списки покажи как есть), потом снова jira_issue_draft "
                 "со ВСЕМИ полями и ответами («эпик: 2» -> epic=\"2\")"
                 + (f", с тем же like={smp['key']} и названиями." if smp else "."))
@@ -998,6 +1011,40 @@ def find_field(form, name):
         if fid.lower() == low or meta["name"].strip().lower() == low:
             return fid, meta
     return "", {}
+
+
+def sample_value(meta, raw):
+    """Значение поля образца -> (значение для создания, показ) или None, если перенести нельзя.
+    Варианты списка — по id и только из тех, что форма принимает; даты и сложные поля не переносятся."""
+    schema = meta["schema"]
+    typ = schema.get("type")
+    item = schema.get("items") if typ == "array" else typ
+    ok_ids = {str(a.get("id")) for a in meta["allowed"]}
+
+    def one(v):
+        if isinstance(v, dict):
+            if item == "user" and v.get("name"):
+                return {"name": v["name"]}, v.get("displayName") or v["name"]
+            if v.get("id") is None or (ok_ids and str(v["id"]) not in ok_ids):
+                return None
+            label = v.get("value") or v.get("name") or v["id"]
+            if v.get("child", {}).get("id"):  # каскадный список
+                return ({"id": str(v["id"]), "child": {"id": str(v["child"]["id"])}},
+                        f"{label} / {v['child'].get('value') or v['child']['id']}")
+            return {"id": str(v["id"])}, str(label)
+        if item == "number" and isinstance(v, (int, float)) and not isinstance(v, bool):
+            return v, f"{v:g}" if isinstance(v, float) else str(v)
+        if item == "string" and isinstance(v, str) and v.strip() and not meta["allowed"]:
+            return v, v
+        return None
+
+    if typ == "array":
+        got = [one(x) for x in raw] if isinstance(raw, list) else []
+        if not got or any(g is None for g in got):
+            return None
+        return [g[0] for g in got], ", ".join(one_line(g[1], 30) for g in got[:10])
+    got = one(raw)
+    return (got[0], one_line(got[1], 80)) if got else None
 
 
 def extra_value(meta, raw):
