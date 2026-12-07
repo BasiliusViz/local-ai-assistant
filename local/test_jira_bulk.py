@@ -191,3 +191,24 @@ def test_split_copies_required_parent_fields(bulk):
     assert "SpToHCoefficient: 2 (как у задачи)" in out
     tools.bulk.split_create(out.split()[2], "DEVSEC-7", "2")
     assert all(x[3]["fields"][coef] == 2.0 for x in fake.calls if x[0] == "POST")
+
+
+def test_split_copies_parent_custom_fields_and_sp(bulk):
+    """Необязательный коэффициент и оценка родителя — в подзадачи; своя оценка части важнее."""
+    from test_jira_create import FORM, meta
+    fake, tools, _ = bulk
+    coef = "customfield_12001"
+    fake.form = FORM + [meta(coef, "SpToHCoefficient", False, [], {"type": "number"})]
+    orig = fake.request
+
+    def with_parent(method, path, body=None, **params):
+        res = orig(method, path, body, **params)
+        if method == "GET" and path == "/rest/api/2/issue/DEVSEC-7":
+            res["fields"].update({coef: 1.5, SPF: 3.0})
+        return res
+    fake.request = with_parent
+    out = tools.bulk.split_draft("DEVSEC-7", PARTS)
+    assert "SpToHCoefficient: 1.5 (как у задачи)" in out and "2. Реализация (оценка 3, как у задачи)" in out
+    tools.bulk.split_create(out.split()[2], "DEVSEC-7", "2")
+    p = [x[3]["fields"] for x in fake.calls if x[0] == "POST"]
+    assert p[0][coef] == 1.5 and p[0][SPF] == 2 and p[1][SPF] == 3

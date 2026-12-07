@@ -133,13 +133,19 @@ class Bulk:
         if isinstance(epic, str) and KEY_RE.match(epic.strip()):
             shown.append(f"эпик: {epic.strip()} через родителя {key} (подзадаче Jira эпик напрямую не даёт)")
 
-        if spf and (form.get(spf) or {}).get("required") and not (form[spf]["default"]):
+        psp = pf.get(spf) if spf else None  # оценка родителя — частям без своей оценки
+        psp = psp if isinstance(psp, (int, float)) and not isinstance(psp, bool) else None
+        if spf and (form.get(spf) or {}).get("required") and not (form[spf]["default"]) and psp is None:
             empty = [str(n) for n, it in enumerate(items, 1) if not it["story_points"] or is_no(it["story_points"])]
             if empty:
                 raise CreateError("форма требует Story Points — нет оценки у частей: " + ", ".join(empty))
-        handled = {"project", "parent", "issuetype", "summary", "description", "reporter", spf} | set(common)
-        for fid, m in form.items():  # обязательные свои поля (коэффициент и т.п.) — как у задачи
-            if m["required"] and not m["default"] and fid not in handled and pf.get(fid) not in (None, "", []):
+        # эпик и спринт подзадача берёт у родителя сама — Jira не даёт их ставить напрямую
+        sf = self.creator.field_id(jira, "sprint")
+        handled = {"project", "parent", "issuetype", "summary", "description", "reporter", spf, ef, sf} | set(common)
+        for fid, m in form.items():  # свои поля проекта (коэффициент и т.п.) и обязательные — как у задачи
+            if fid in handled or pf.get(fid) in (None, "", []):
+                continue
+            if fid.startswith("customfield_") or (m["required"] and not m["default"]):
                 got = sample_value(m, pf[fid])
                 if got:
                     common[fid] = got[0]
@@ -155,7 +161,10 @@ class Bulk:
         for n, it in enumerate(items, 1):
             f = dict(common, summary=it["summary"], description=self.to_wiki(it["description"]))
             sp = ""
-            if spf and spf in form and it["story_points"] and not is_no(it["story_points"]):
+            if spf and spf in form and not it["story_points"] and psp is not None:
+                f[spf] = int(psp) if float(psp).is_integer() else psp
+                sp = f" (оценка {f[spf]}, как у задачи)"
+            elif spf and spf in form and it["story_points"] and not is_no(it["story_points"]):
                 try:
                     num = float(it["story_points"])
                 except ValueError:
