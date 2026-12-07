@@ -109,7 +109,7 @@ mcpServers:
   #   env:
   #     JIRA_URL: https://jira.company.local
   #     JIRA_TOKEN: ЛИЧНЫЙ-ТОКЕН
-  #     JIRA_WRITE_PROJECTS: DEVSEC
+  #     JIRA_WRITE_PROJECTS: DEVSEC           # или "*" — любой проект, куда пускает токен
   #     KB_URL: http://АДРЕС-СЕРВЕРА:8010/mcp   # для jira_analyze: документация и код
   #     JIRA_CREATE_PROJECT: DEVSEC                # создание задач: проект
   #     JIRA_TEAM_GROUP: ГРУППА-КОМАНДЫ             # эпики команды; пусто — покажет ваши группы

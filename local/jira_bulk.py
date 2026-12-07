@@ -16,7 +16,7 @@ import re
 import uuid
 
 from jira_create import (SIMILAR_LIMIT, CreateError, allowed_projects, is_no, is_num, jql_field, jql_str,
-                         similar_block)
+                         project_ok, similar_block)
 from jira_tasks import KEY_RE, one_line
 
 MAX_PARTS = 10
@@ -52,7 +52,8 @@ def need_allowed() -> set:
     allowed = allowed_projects()
     if not allowed:
         raise CreateError("для подзадач и комментария во много задач задайте JIRA_WRITE_PROJECTS "
-                          "(ключи проектов через запятую) в env конфига Continue")
+                          "(ключи проектов через запятую или * — любой проект, куда пускает токен) "
+                          "в env конфига Continue")
     return allowed
 
 
@@ -95,7 +96,7 @@ class Bulk:
                 raise CreateError(f"часть {n}: описание длиннее {MAX_TEXT} символов")
         project = key.rsplit("-", 1)[0]
         allowed = need_allowed()
-        if project not in allowed:
+        if not project_ok(project, allowed):
             raise CreateError(f"в проект {project} писать не разрешено (JIRA_WRITE_PROJECTS: "
                               f"{', '.join(sorted(allowed))})")
 
@@ -181,7 +182,7 @@ class Bulk:
 
     def split_create(self, draft_id, issue, count) -> str:
         d = self.take(draft_id, "split")
-        if d["issue"].rsplit("-", 1)[0] not in need_allowed():
+        if not project_ok(d["issue"].rsplit("-", 1)[0], need_allowed()):
             raise CreateError("JIRA_WRITE_PROJECTS изменился после черновика — сделай новый черновик")
         if str(issue or "").strip().upper() != d["issue"] or str(count).strip() != str(len(d["fields"])):
             raise CreateError("задача или число подзадач не совпадают с черновиком")
@@ -252,7 +253,7 @@ class Bulk:
             if total > MAX_TARGETS:
                 raise CreateError(f"задач {total} — больше {MAX_TARGETS}. Сузь выборку или назови ключи")
         found = [i for i in found if KEY_RE.match(str(i.get("key", "")))]
-        out_of = [i["key"] for i in found if i["key"].rsplit("-", 1)[0] not in allowed]
+        out_of = [i["key"] for i in found if not project_ok(i["key"].rsplit("-", 1)[0], allowed)]
         if out_of:
             notes.append("пропущены (проект не в JIRA_WRITE_PROJECTS): " + ", ".join(out_of))
         found = [i for i in found if i["key"] not in out_of]
@@ -274,7 +275,7 @@ class Bulk:
     def bulk_send(self, draft_id, text, keys) -> str:
         d = self.take(draft_id, "bulk")
         allowed = need_allowed()
-        if any(k.rsplit("-", 1)[0] not in allowed for k in d["keys"]):
+        if any(not project_ok(k.rsplit("-", 1)[0], allowed) for k in d["keys"]):
             raise CreateError("JIRA_WRITE_PROJECTS изменился после черновика — сделай новый черновик")
         got = KEYS_RE.findall(str(keys or "").upper())
         if str(text or "").strip() != d["text"] or got != d["keys"]:

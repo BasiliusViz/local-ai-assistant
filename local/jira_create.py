@@ -114,9 +114,17 @@ def is_no(value) -> bool:
     return str(value or "").strip().lower() in NO
 
 
+ANY_PROJECT = "*"  # JIRA_WRITE_PROJECTS=* — любой проект, куда пускает токен
+
+
 def allowed_projects() -> set:
     raw = os.getenv("JIRA_WRITE_PROJECTS", "")
     return {p.strip().upper() for p in raw.split(",") if p.strip()}
+
+
+def project_ok(project: str, allowed: set) -> bool:
+    """Проект разрешён списком: явно или через «*». Пустой список решает вызывающий."""
+    return ANY_PROJECT in allowed or project in allowed
 
 
 def audit(key, summary, body):
@@ -199,7 +207,7 @@ class Creator:
         words = similar_words(summary)
         if not words:
             return [], ""
-        projects = sorted(allowed_projects() | {project})
+        projects = sorted((allowed_projects() - {ANY_PROJECT}) | {project})
         skip = {str(k).upper() for k in exclude}
         found: dict = {}
         errs, kb_err = [], ""
@@ -460,7 +468,7 @@ class Creator:
               epic="", sprint="", story_points="", extra="") -> str:
         p = self.project(project)
         allowed = allowed_projects()
-        if allowed and p not in allowed:
+        if allowed and not project_ok(p, allowed):
             raise CreateError(f"в проект {p} писать не разрешено (JIRA_WRITE_PROJECTS: "
                               f"{', '.join(sorted(allowed))})")
         summary = re.sub(r"\s+", " ", str(summary or "")).strip()
@@ -682,7 +690,7 @@ class Creator:
             raise CreateError("проект или название не совпадают с черновиком. Передай их ровно "
                               "как в черновике или сделай новый черновик")
         allowed = allowed_projects()
-        if allowed and d["project"] not in allowed:
+        if allowed and not project_ok(d["project"], allowed):
             raise CreateError(f"в проект {d['project']} писать не разрешено")
         jira = self.jira_factory()
         try:

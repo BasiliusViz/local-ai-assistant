@@ -202,7 +202,7 @@ class Tools:
             raise JiraError(f"текст длиннее {MAX_TEXT} символов — сократите")
         allowed = self.allowed_projects()
         project = key.rsplit("-", 1)[0]
-        if allowed and project not in allowed:
+        if allowed and "*" not in allowed and project not in allowed:
             raise JiraError(
                 f"в проект {project} писать не разрешено (JIRA_WRITE_PROJECTS: "
                 f"{', '.join(sorted(allowed))})"
@@ -416,7 +416,7 @@ def check(key):
         print(f"Токен принят: {me.get('displayName')} ({me.get('name')})")
         print(f"{key.upper()}: «{f.get('summary')}», статус {(f.get('status') or {}).get('name')}")
         allowed = Tools().allowed_projects()
-        print(f"Писать можно в: {', '.join(sorted(allowed)) if allowed else 'любой проект'}")
+        print(f"Писать можно в: {', '.join(sorted(allowed)) if allowed and '*' not in allowed else 'любой проект'}")
     except JiraError as e:
         print(f"Ошибка: {e}")
         sys.exit(1)

@@ -159,3 +159,13 @@ def test_bulk_comment_limits(env):
     out = tools.bulk.bulk_draft("Текст", keys="devsec-21 DEVSEC-22")
     assert "названные задачи" in out and "DEVSEC-21" in out
     assert not [x for x in fake.calls if x[0] == "POST"]
+
+
+def test_write_projects_any(bulk, monkeypatch):
+    """«*» — любой проект, куда пускает токен: черновик и «да» остаются."""
+    fake, tools, _ = bulk
+    monkeypatch.setenv("JIRA_WRITE_PROJECTS", "*")
+    out = tools.bulk.bulk_draft("Релиз", epic="DEVSEC-2")
+    assert "ЧЕРНОВИК КОММЕНТАРИЯ В 3 ЗАДАЧ" in out and "пропущены" not in out
+    tools.bulk.split_draft("DEVSEC-7", PARTS)
+    assert c.project_ok("ЛЮБОЙ", {"*"}) and not c.project_ok("PLAT", {"DEVSEC"})
