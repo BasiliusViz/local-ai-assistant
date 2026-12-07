@@ -15,8 +15,8 @@ import os
 import re
 import uuid
 
-from jira_create import (SIMILAR_LIMIT, CreateError, allowed_projects, is_no, is_num, jql_field, jql_str,
-                         project_ok, similar_block)
+from jira_create import (CreateError, allowed_projects, is_no, is_num, jql_field, jql_str, project_ok,
+                         similar_block)
 from jira_tasks import KEY_RE, one_line
 
 MAX_PARTS = 10
@@ -101,8 +101,9 @@ class Bulk:
                               f"{', '.join(sorted(allowed))})")
 
         jira = self.jira_factory()
+        ef = self.creator.field_id(jira, "epic")
         parent = jira.request("GET", f"/rest/api/2/issue/{key}",
-                              fields="summary,priority,fixVersions,issuetype,subtasks")
+                              fields="summary,priority,fixVersions,issuetype,subtasks" + (f",{ef}" if ef else ""))
         pf = parent.get("fields") or {}
         if (pf.get("issuetype") or {}).get("subtask"):
             raise CreateError(f"{key} — сама подзадача; подзадачи делаются к обычной задаче")
@@ -127,6 +128,13 @@ class Bulk:
         if "fixVersions" in form and versions:
             common["fixVersions"] = versions
             shown.append("версия: как у задачи")
+        epic = pf.get(ef) if ef else None  # эпик родителя: в форме Sub-task поле есть — ставим
+        if isinstance(epic, str) and KEY_RE.match(epic.strip()):
+            if ef in form:
+                common[ef] = epic.strip()
+                shown.append(f"эпик: {epic.strip()} (как у задачи)")
+            else:
+                shown.append(f"эпик: через родителя {key} (Jira не даёт задать эпик подзадаче напрямую)")
 
         if spf and (form.get(spf) or {}).get("required") and not (form[spf]["default"]):
             empty = [str(n) for n, it in enumerate(items, 1) if not it["story_points"] or is_no(it["story_points"])]
@@ -157,18 +165,7 @@ class Bulk:
         # похожие открытые задачи — по названию каждой части, без самой задачи и её подзадач
         exclude = {key} | {str((s or {}).get("key") or "").upper() for s in pf.get("subtasks") or []
                            if isinstance(s, dict)}
-        per_part, notes, state = [], [], {}  # state: kb упал — для следующих частей не зовём
-        for n, it in enumerate(items, 1):
-            found, note = self.creator.similar(jira, project, it["summary"], exclude, state)
-            per_part.append([dict(x, part=n) for x in found])
-            if note and note not in notes:
-                notes.append(note)
-        same, seen = [], set()  # по очереди лучшие из каждой части: одна часть не займёт все места
-        for row in range(SIMILAR_LIMIT):
-            for lst in per_part:
-                if row < len(lst) and lst[row]["key"] not in seen and len(same) < SIMILAR_LIMIT:
-                    seen.add(lst[row]["key"])
-                    same.append(lst[row])
+        same, notes = self.creator.similar_many(jira, project, [it["summary"] for it in items], exclude)
 
         draft_id = self.keep({"kind": "split", "issue": key, "fields": bodies})
         return (f"ЧЕРНОВИК ПОДЗАДАЧ {draft_id} — в Jira ещё НИЧЕГО не создано.\n"

@@ -459,6 +459,7 @@ CREATE_ANSWERS = {
     "проект": "project", "название": "summary", "описание": "description", "тип": "type",
     "приоритет": "priority", "версия": "version", "эпик": "epic", "спринт": "sprint",
     "оценка": "story_points", "sp": "story_points", "поле": "extra",
+    "образец": "like", "исполнитель": "assignee",
 }
 
 
