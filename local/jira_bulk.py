@@ -127,13 +127,11 @@ class Bulk:
         if "fixVersions" in form and versions:
             common["fixVersions"] = versions
             shown.append("версия: как у задачи")
-        epic = pf.get(ef) if ef else None  # эпик родителя: в форме Sub-task поле есть — ставим
+        # эпик подзадаче не ставим, даже если Epic Link есть в форме: живая Jira отвечает
+        # «You can't add sub-tasks to epics» (07.12.2026). Подзадача в эпике через родителя.
+        epic = pf.get(ef) if ef else None
         if isinstance(epic, str) and KEY_RE.match(epic.strip()):
-            if ef in form:
-                common[ef] = epic.strip()
-                shown.append(f"эпик: {epic.strip()} (как у задачи)")
-            else:
-                shown.append(f"эпик: через родителя {key} (Jira не даёт задать эпик подзадаче напрямую)")
+            shown.append(f"эпик: {epic.strip()} через родителя {key} (подзадаче Jira эпик напрямую не даёт)")
 
         if spf and (form.get(spf) or {}).get("required") and not (form[spf]["default"]):
             empty = [str(n) for n, it in enumerate(items, 1) if not it["story_points"] or is_no(it["story_points"])]

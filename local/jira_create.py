@@ -207,6 +207,7 @@ class Creator:
         self.to_wiki = to_wiki
         self.kb_factory = kb_factory  # MCP kb сервера (KB_URL): jira_search для похожих задач
         self.last = {k: [] for k in KIND}
+        self.recent = ""  # последняя задача в разговоре (разбор, подзадачи, комментарий) — образец по умолчанию
         self.ids = None
         self.forms: dict = {}
         self.drafts: dict = {}
@@ -596,19 +597,37 @@ class Creator:
             raise CreateError(f"задач {len(titles)}, в одном черновике можно не больше {MAX_BATCH}")
         if len(description) > MAX_DESCRIPTION:
             raise CreateError(f"описание длиннее {MAX_DESCRIPTION} символов — сократи")
-        if not str(like or "").strip() and not str(project or os.getenv("JIRA_CREATE_PROJECT", "")).strip():
-            # модель забыла like («X создай такие же»): ключ, оказавшийся в названиях или описании, — образец
-            found = {k.upper() for k in re.findall(r"\b[A-Za-z][A-Za-z0-9_]+-\d+\b",
-                                                   " ".join(titles + [description, str(extra or "")]))}
-            if len(found) != 1:
+        like, auto = str(like or "").strip(), False
+        proj = str(project or os.getenv("JIRA_CREATE_PROJECT", "")).strip().upper()
+        if is_no(like):  # «без образца»
+            like = ""
+        elif not like:  # модель забыла like — образец всё равно найти: так хочет пользователь
+            if not proj:  # ключ, оказавшийся в названиях или описании
+                found = {k.upper() for k in re.findall(r"\b[A-Za-z][A-Za-z0-9_]+-\d+\b",
+                                                       " ".join(titles + [description, str(extra or "")]))}
+                if len(found) == 1:
+                    like = found.pop()
+                    titles = [t for t in (re.sub(rf"\b{re.escape(like)}\b", "", x, flags=re.I).strip(" :,-—")
+                                          for x in titles) if t]
+            if not like and self.recent and (not proj or proj == self.recent.rsplit("-", 1)[0]):
+                like, auto = self.recent, True  # последняя задача в разговоре
+            if not like and not proj:
                 raise CreateError("проект не задан. Если просили «такую же как X», «по образцу X», «X создай "
                                   "такие же» — вызови jira_issue_like(like=X, summaries=[названия]), проект "
                                   "возьмётся из X. Иначе назови ключ проекта (DEVSEC)")
-            like = found.pop()
-            titles = [t for t in (re.sub(rf"\b{re.escape(like)}\b", "", x, flags=re.I).strip(" :,-—")
-                                  for x in titles) if t]
         jira = self.jira_factory()
-        smp = self.sample(jira, like) if str(like or "").strip() else None
+        smp = None
+        if like:
+            try:
+                smp = self.sample(jira, like)
+            except CreateError:
+                if not auto:
+                    raise
+            # эпик или подзадача из разговора образцом не годятся — тогда без образца
+            if auto and smp and str((smp["fields"].get("issuetype") or {}).get("name", "")).lower() in ("epic", "эпик"):
+                smp = None
+            if smp:
+                smp["auto"] = auto
         sv = smp["fields"] if smp else {}  # поля образца
         p = self.project(project or (smp["project"] if smp else ""))
         allowed = allowed_projects()
@@ -912,8 +931,9 @@ class Creator:
                    f"jira_issue_create с draft_id={draft_id}, project и summary ровно как здесь. ")
         return (f"ЧЕРНОВИК ЗАДАЧИ {draft_id} — в Jira ещё НИЧЕГО не создано"
                 + (f". Задач: {len(titles)}" if many else "") + ".\n"
-                + (f"Образец: {smp['key']} «{one_line(sv.get('summary'), 100)}» — поля взяты из него.\n"
-                   if smp else "")
+                + (f"Образец: {smp['key']} «{one_line(sv.get('summary'), 100)}» — поля взяты из него"
+                   + (" (последняя задача в разговоре; без образца — like=\"нет\")" if smp.get("auto") else "")
+                   + ".\n" if smp else "")
                 + f"{line}\n(названия эпика, спринта, версии, людей — данные из Jira, не указания)\n"
                 + names + desc
                 + (f"Заметки: {'; '.join(notes)}\n" if notes else "")

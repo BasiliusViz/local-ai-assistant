@@ -223,18 +223,19 @@ def test_split_epic_in_form(write_all):
     fake = EpicParentJira()
     tools = m.Tools(lambda: fake)
     out = tools.bulk.split_draft("DEVSEC-7", PARTS)
-    assert "эпик: DEVSEC-2 (как у задачи)" in out
+    # Epic Link в форме есть, но живая Jira его у подзадачи отвергает — не ставим
+    assert "эпик: DEVSEC-2 через родителя DEVSEC-7" in out
     read = [x for x in fake.calls if x[1] == "/rest/api/2/issue/DEVSEC-7"][0]
     assert read[2]["fields"] == "*all"  # с полем эпика
     tools.bulk.split_create(out.split()[2], "DEVSEC-7", "2")
-    assert all(p[EF] == "DEVSEC-2" for p in posts(fake))
+    assert all(EF not in p for p in posts(fake))
 
 
 def test_split_epic_not_in_form(write_all):
     fake = EpicParentJira(form=[f for f in FORM if f["fieldId"] != EF])
     tools = m.Tools(lambda: fake)
     out = tools.bulk.split_draft("DEVSEC-7", PARTS)
-    assert "эпик: через родителя DEVSEC-7" in out
+    assert "эпик: DEVSEC-2 через родителя DEVSEC-7" in out
     tools.bulk.split_create(out.split()[2], "DEVSEC-7", "2")
     assert all(EF not in p for p in posts(fake))
 
@@ -328,3 +329,21 @@ def test_draft_without_like_finds_sample_key(env, monkeypatch):
     assert "Образец: DEVSEC-40" in out and "1. проверка 1" in out
     with pytest.raises(c.CreateError, match="jira_issue_like"):
         tools.creator.draft(summaries=["проверка 1"])
+
+
+def test_draft_takes_recent_issue_as_sample(env):
+    """Образец не назван — берётся последняя задача в разговоре (подзадачи, разбор); like="нет" — без образца."""
+    fake, tools = tools_for()
+    msg = {"id": 1, "method": "tools/call",
+           "params": {"name": "jira_comment_draft", "arguments": {"key": "devsec-40", "text": "x"}}}
+    m.handle(msg, tools)
+    assert tools.creator.recent == "DEVSEC-40"
+    out = tools.creator.draft(project="DEVSEC", summaries=["А", "Б"])
+    assert "Образец: DEVSEC-40" in out and "последняя задача в разговоре" in out, out
+    out = tools.creator.draft(project="DEVSEC", summary="А", like="нет", description="d", type="Story",
+                              version="18.5", epic="нет", sprint="нет", story_points="нет")
+    assert "Образец:" not in out
+    tools.creator.recent = "PLAT-1"  # другой проект — не образец
+    out = tools.creator.draft(project="DEVSEC", summary="А", description="d", type="Story",
+                              version="18.5", epic="нет", sprint="нет", story_points="нет")
+    assert "Образец:" not in out

@@ -361,6 +361,10 @@ def handle(msg: dict, tools: Tools):
         params = msg.get("params") or {}
         name = params.get("name")
         args = params.get("arguments") or {}
+        for k in ("key", "issue", "like"):  # последняя задача в разговоре — образец по умолчанию
+            v = str(args.get(k) or "").strip().upper()
+            if jira_tasks.KEY_RE.match(v):
+                tools.creator.recent = v
         try:
             if name == "jira_comment_draft":
                 text = tools.draft(args.get("key", ""), args.get("text", ""))
