@@ -907,16 +907,18 @@ class Creator:
                 + names + desc
                 + (f"Заметки: {'; '.join(notes)}\n" if notes else "")
                 + similar_block(alike, "задачу")
-                + ask + "Если просят поправить — снова jira_issue_draft со всеми полями"
-                + (f" и like={smp['key']}." if smp else "."))
+                + ask + (f"Если просят поправить — снова jira_issue_like с like={smp['key']}, названиями "
+                         "и поправкой (assignee, description или extra)." if smp else
+                         "Если просят поправить — снова jira_issue_draft со всеми полями."))
 
     def not_ready(self, missing, smp=None, notes=()) -> str:
         return ("ЧЕРНОВИК НЕ СОБРАН — не хватает данных, в Jira ничего не записано.\n"
                 + "\n".join(f"- {m}" for m in missing)
                 + (f"\nЗаметки: {'; '.join(notes)}" if notes else "")
-                + "\nСпроси пользователя (списки покажи как есть), потом снова jira_issue_draft "
-                "со ВСЕМИ полями и ответами («эпик: 2» -> epic=\"2\")"
-                + (f", с тем же like={smp['key']} и названиями." if smp else "."))
+                + "\nСпроси пользователя (списки покажи как есть), потом снова "
+                + (f"jira_issue_like с тем же like={smp['key']}, названиями и ответами (version, epic, "
+                   "sprint или extra «Поле=значение»)." if smp else
+                   "jira_issue_draft со ВСЕМИ полями и ответами («эпик: 2» -> epic=\"2\")."))
 
     def pick(self, kind, value, options):
         """Номер из последнего списка этого вида или имя (без учёта регистра)."""
@@ -1114,8 +1116,8 @@ TOOL_DEFS = [
     {
         "name": "jira_issue_draft",
         "description": ("Подготовить новую задачу Jira или несколько. На «создай задачу», «заведи задачу в "
-                        "jira», «создай задачу по этому разбору», а также «такую же как X», «по образцу X», "
-                        "«создай такие же N задач» — тогда like=X: поля возьмутся из X. В Jira НЕ пишет. "
+                        "jira», «создай задачу по этому разбору». «Такую же как X», «по образцу X», "
+                        "«X создай такие же» — НЕ этот, а jira_issue_like. В Jira НЕ пишет. "
                         "Если чего-то не хватает — вернёт вопросы и списки с номерами: спроси пользователя "
                         "и вызови снова со ВСЕМИ полями. Номера из списков передавай как есть: epic=\"2\"."),
         "inputSchema": {"type": "object", "properties": {
@@ -1135,6 +1137,21 @@ TOOL_DEFS = [
             "story_points": {"type": "string", "description": "оценка числом или «нет»"},
             "extra": {"type": "string", "description": "другие поля формы: «Поле=значение; Поле2=значение»"},
         }},
+    },
+    {
+        "name": "jira_issue_like",
+        "description": ("Задача по образцу: «такую же как DEVSEC-1», «по образцу DEVSEC-1», «DEVSEC-1 создай "
+                        "такие же 2 задачи: А, Б». Проект, тип, эпик, спринт, версия, исполнитель, описание и "
+                        "свои поля проекта берутся из образца — НИЧЕГО не спрашивай заранее, сразу вызывай. "
+                        "Вернёт черновик; в Jira НЕ пишет. Создать — jira_issue_create после «да»."),
+        "inputSchema": {"type": "object", "properties": {
+            "like": {"type": "string", "description": "ключ задачи-образца, например DEVSEC-1"},
+            "summaries": {"type": "array", "items": {"type": "string"},
+                          "description": f"названия новых задач (одно или несколько, не больше {MAX_BATCH})"},
+            "assignee": {"type": "string", "description": "другой исполнитель: «я» или логин; пусто — как в образце"},
+            "description": {"type": "string", "description": "другое описание; пусто — из образца"},
+            "extra": {"type": "string", "description": "поправки полей: «Поле=значение; Поле2=значение»"},
+        }, "required": ["like", "summaries"]},
     },
     {
         "name": "jira_issue_create",
@@ -1171,6 +1188,14 @@ def call(creator: Creator, name, args: dict):
         many = args.get("summaries")
         return creator.draft(**{k: str(args.get(k) or "") for k in keys},
                              summaries=many if isinstance(many, list) else str(many or ""))
+    if name == "jira_issue_like":
+        many = args.get("summaries")
+        if isinstance(many, str):
+            many = [many]
+        many = [str(x) for x in many or [] if str(x).strip()] or ([str(args["summary"])] if args.get("summary") else [])
+        return creator.draft(like=str(args.get("like") or ""), summaries=many,
+                             **{k: str(args.get(k) or "") for k in ("assignee", "description", "extra",
+                                                                    "version", "epic", "sprint")})
     if name == "jira_issue_create":
         return creator.create(args.get("draft_id", ""), args.get("project", ""), args.get("summary", ""),
                               args.get("count", ""))

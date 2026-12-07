@@ -305,3 +305,15 @@ def test_like_copies_custom_fields(env):
     _, tools = tools_for(form=form2, sample={team: {"id": "31", "value": "AppSec"}})
     out = tools.creator.draft(like="DEVSEC-40", summary="Дежурство")
     assert out.startswith("ЧЕРНОВИК НЕ СОБРАН") and "«Команда» образца не скопировано" in out
+
+
+def test_issue_like_tool(env):
+    """Отдельный инструмент по образцу: ключ обязателен, проект и поля — из образца, без вопросов."""
+    fake, tools = tools_for()
+    names = {t["name"]: t for t in c.TOOL_DEFS}
+    assert names["jira_issue_like"]["inputSchema"]["required"] == ["like", "summaries"]
+    out = c.call(tools.creator, "jira_issue_like", {"like": "DEVSEC-40", "summaries": ["А", "Б"]})
+    assert out.startswith("ЧЕРНОВИК"), out
+    assert "Образец: DEVSEC-40" in out and "jira_issue_like с like=DEVSEC-40" in out
+    out = c.call(tools.creator, "jira_issue_like", {"like": "DEVSEC-40", "summaries": "Одна"})
+    assert out.startswith("ЧЕРНОВИК ЗАДАЧИ"), out

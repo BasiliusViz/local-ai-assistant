@@ -117,7 +117,7 @@ def test_stdio_protocol():
     assert {t["name"] for t in lines[1]["result"]["tools"]} == {
         "jira_comment_draft", "jira_comment_send", "jira_my_issues", "jira_analyze",
         "jira_team_epics", "jira_epic_info", "jira_sprints", "jira_versions", "jira_issue_types",
-        "jira_issue_draft", "jira_issue_create", "jira_split_draft", "jira_split_create",
+        "jira_issue_draft", "jira_issue_like", "jira_issue_create", "jira_split_draft", "jira_split_create",
         "jira_bulk_comment_draft", "jira_bulk_comment_send"}
     assert lines[2]["result"]["isError"] is True
 
