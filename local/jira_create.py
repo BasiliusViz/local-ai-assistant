@@ -1124,7 +1124,7 @@ class Creator:
         if len(titles) > 1:
             return self.create_many(jira, did, d, titles)
         try:
-            res = jira.request("POST", "/rest/api/2/issue", body={"fields": d["fields"]})
+            res = self.post(jira, d["fields"], d.get("form") or ())
         except Exception as err:
             hint = self.demanded(err, d.get("form") or ())
             if hint:  # Jira отказала по полям: задача не создана, черновик больше не годится
@@ -1137,6 +1137,33 @@ class Creator:
         audit(key, d["summary"], d["fields"].get("description") or "")
         return f"Создана задача {key} «{d['summary']}».\nСсылка: {jira.base}/browse/{key}"
 
+    def post(self, jira, fields, form_key):
+        """POST задачи. Jira ответила «must be a string» по полю, которое ушло вариантом списка
+        ({"id"}), — то же значение текстом и ОДИН повтор: содержимое то же, что пользователь
+        одобрил, меняется только формат. Поле запоминается текстовым для следующих черновиков."""
+        try:
+            return jira.request("POST", "/rest/api/2/issue", body={"fields": fields})
+        except Exception as err:
+            errs = getattr(err, "fields", None) or {}
+            form = self.forms.get(tuple(form_key)) or {}
+            fixed = {}
+            for fid, msg in errs.items():
+                if "must be a string" not in str(msg).lower() or fid not in fields or fid not in form:
+                    fixed = {}
+                    break
+                text = option_text(form[fid], fields[fid])
+                if text is None:
+                    fixed = {}
+                    break
+                fixed[fid] = text
+            if not fixed:
+                raise
+            for fid in fixed:
+                form[fid]["schema"] = {**form[fid]["schema"], "type": "string"}
+            save_required(form_key[0] + TEXT_SUFFIX, list(fixed))
+            fields.update(fixed)
+            return jira.request("POST", "/rest/api/2/issue", body={"fields": fields})
+
     def create_many(self, jira, did, d, titles) -> str:
         """Пачка из черновика: по одной, с отчётом. Черновик удаляется ДО отправки —
         одно «да» — одна попытка, повтор не наделает дублей (как в jira_bulk)."""
@@ -1145,7 +1172,7 @@ class Creator:
         for n, t in enumerate(titles, 1):
             f = dict(d["fields"], summary=t)
             try:
-                res = jira.request("POST", "/rest/api/2/issue", body={"fields": f})
+                res = self.post(jira, f, d.get("form") or ())
                 k = res.get("key", "?")
                 done.append(f"{k} «{t}» — {jira.base}/browse/{k}")
                 audit(k, t, f.get("description") or "")
@@ -1189,6 +1216,19 @@ def find_field(form, name):
             if fid.lower() == low or meta["name"].strip().lower() == low]
     hits.sort(key=lambda h: (not h[0].startswith("customfield_"), h[0].lower() != low))
     return hits[0] if hits else ("", {})
+
+
+def option_text(meta, value):
+    """Вариант списка из черновика ({"id"} или список таких) -> его текст по форме; иначе None."""
+    names = {str(a.get("id")): as_text({k: v for k, v in a.items() if k != "id"}) for a in meta["allowed"]}
+    if isinstance(value, str):
+        return value
+    if isinstance(value, dict):
+        return names.get(str(value.get("id"))) or as_text({k: v for k, v in value.items() if k != "id"})
+    if isinstance(value, list):
+        got = [option_text(meta, v) for v in value]
+        return None if any(g is None for g in got) else got
+    return None
 
 
 def as_text(v):

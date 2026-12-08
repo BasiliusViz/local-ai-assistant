@@ -422,9 +422,10 @@ def test_like_text_field_read_as_option(env):
     fake.request = jira
     tools = m.Tools(lambda: fake)
     out = tools.creator.draft(like="DEVSEC-40", summary="Дежурство")
-    res = tools.creator.create(out.split()[2], "DEVSEC", "Дежурство")
-    assert res.startswith("Задача НЕ создана") and "Jira ждёт текст" in res
-    for t in (tools, m.Tools(lambda: fake)):  # и после перезапуска MCP
+    res = tools.creator.create(out.split()[2], "DEVSEC", "Дежурство")  # сам повторил текстом
+    assert "Создана задача" in res and posts(fake)[-1]["customfield_11801"] == "Infra"
+    assert sum(1 for x in fake.calls if x[0] == "POST") == 1  # в Jira создана одна задача
+    for t in (tools, m.Tools(lambda: fake)):  # дальше — сразу текстом, и после перезапуска MCP
         out = t.creator.draft(like="DEVSEC-40", summary="Дежурство")
         assert "Проект: Infra" in out
         assert "Создана задача" in t.creator.create(out.split()[2], "DEVSEC", "Дежурство")
