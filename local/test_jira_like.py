@@ -376,3 +376,65 @@ def test_draft_takes_recent_issue_as_sample(env):
     out = tools.creator.draft(project="DEVSEC", summary="А", description="d", type="Story",
                               version="18.5", epic="нет", sprint="нет", story_points="нет")
     assert "Образец:" not in out
+
+
+class PagedJira(LikeJira):
+    """createmeta по страницам, как Jira 8.4+: не больше 4 полей за раз (в Jira — 50)."""
+    def request(self, method, path, body=None, **params):
+        if path.startswith("/rest/api/2/issue/createmeta/") and not path.endswith("/issuetypes"):
+            self.calls.append((method, path, params, body))
+            start = int(params.get("startAt") or 0)
+            page = self.form[start:start + 4]
+            return {"startAt": start, "maxResults": 4, "total": len(self.form),
+                    "isLast": start + 4 >= len(self.form), "values": page}
+        return super().request(method, path, body, **params)
+
+
+def test_like_reads_all_form_pages(env):
+    """«Проект» и «Стрим» за первой страницей формы — раньше молча не копировались."""
+    sel = {"type": "option", "custom": "com.atlassian.jira.plugin.system.customfieldtypes:select"}
+    form = FORM + [meta("customfield_11801", "Проект", False, [{"id": "2", "value": "Infra"}], sel),
+                   meta("customfield_11802", "Стрим заказчик", False, [{"id": "5", "value": "Банк"}], sel)]
+    fake = PagedJira(form=form, sample={"customfield_11801": {"id": "2", "value": "Infra"},
+                                        "customfield_11802": {"id": "5", "value": "Банк"},
+                                        "customfield_19999": {"id": "9", "value": "Нет в форме"}})
+    tools = m.Tools(lambda: fake)
+    out = tools.creator.draft(like="DEVSEC-40", summary="Дежурство")
+    assert "Проект: Infra" in out and "Стрим заказчик: Банк" in out, out
+    assert "нет в форме создания (не скопированы): customfield_19999" in out
+    pages = [x for x in fake.calls if "createmeta/DEVSEC/issuetypes/" in x[1]]
+    assert [x[2]["startAt"] for x in pages] == [0, 4, 8]
+
+
+def test_like_text_field_read_as_option(env):
+    """Как на живой Jira (CPS09): «Проект» (customfield_11801) читается вариантом {id, value},
+    а при создании Jira ждёт строку: «Operation value must be a string»."""
+    sel = {"type": "option", "custom": "plugin:select"}
+    form = FORM + [meta("customfield_11801", "Проект", False, [{"id": "2", "value": "Infra"}], sel)]
+    fake = LikeJira(form=form, sample={"customfield_11801": {"id": "2", "value": "Infra"}})
+    orig = fake.request
+
+    def jira(method, path, body=None, **params):
+        if method == "POST" and not isinstance(body["fields"].get("customfield_11801"), str):
+            raise m.JiraError("Jira ответила 400", {"customfield_11801": "Operation value must be a string"})
+        return orig(method, path, body, **params)
+
+    fake.request = jira
+    tools = m.Tools(lambda: fake)
+    out = tools.creator.draft(like="DEVSEC-40", summary="Дежурство")
+    res = tools.creator.create(out.split()[2], "DEVSEC", "Дежурство")
+    assert res.startswith("Задача НЕ создана") and "Jira ждёт текст" in res
+    for t in (tools, m.Tools(lambda: fake)):  # и после перезапуска MCP
+        out = t.creator.draft(like="DEVSEC-40", summary="Дежурство")
+        assert "Проект: Infra" in out
+        assert "Создана задача" in t.creator.create(out.split()[2], "DEVSEC", "Дежурство")
+        assert posts(fake)[-1]["customfield_11801"] == "Infra"
+
+
+def test_text_field_values():
+    txt = {"name": "Проект", "schema": {"type": "string"}, "allowed": []}
+    assert c.sample_value(txt, {"id": "2", "value": "Infra"}) == ("Infra", "Infra")
+    assert c.sample_value(txt, "CPS-1") == ("CPS-1", "CPS-1")
+    assert c.extra_value(txt, " Infra ") == "Infra"
+    many = {"name": "x", "schema": {"type": "array", "items": "string"}, "allowed": []}
+    assert c.sample_value(many, [{"value": "a"}, "b"])[0] == ["a", "b"]

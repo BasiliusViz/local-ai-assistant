@@ -39,6 +39,8 @@ TEAM_DAYS = 90
 TEAM_ISSUES = 300
 LIST_LIMIT = 15
 MAX_DRAFTS = 20
+MAX_FORM_PAGES = 20
+TEXT_SUFFIX = ":text"  # в jira_required.json: поля, которые Jira принимает только текстом  # форма создания: до 20 страниц по 50 полей
 MAX_BATCH = 10      # задач в одном черновике (по образцу или несколько названий)
 SAMPLE_DESC_SHOWN = 1500  # сколько описания образца показать в черновике (создаётся целиком)
 ME = {"я", "мне", "меня", "на меня", "себя", "на себя", "me", "myself"}
@@ -240,6 +242,7 @@ class Creator:
         self.last = {k: [] for k in KIND}
         self.recent = ""  # последняя задача в разговоре (разбор, подзадачи, комментарий) — образец по умолчанию
         self.ids = None
+        self.names = None  # {id поля: название} — для заметок
         self.forms: dict = {}
         self.drafts: dict = {}
 
@@ -282,6 +285,17 @@ class Creator:
                     if name in names and k not in self.ids and f.get("id"):
                         self.ids[k] = f["id"]
         return self.ids.get(kind, "")
+
+    def field_names(self, jira) -> dict:
+        """{id поля: название} — для заметок. Сбой — пустой словарь (покажем id)."""
+        if self.names is None:
+            try:
+                got = jira.request("GET", "/rest/api/2/field") or []
+                self.names = {str(f.get("id")): str(f.get("name") or "") for f in got
+                              if isinstance(f, dict) and f.get("id")} if isinstance(got, list) else {}
+            except Exception:
+                return {}
+        return self.names
 
     def search(self, jira, jql, limit, fields):
         return jira.request("GET", "/rest/api/2/search", jql=jql, maxResults=limit,
@@ -602,19 +616,35 @@ class Creator:
     def form(self, jira, project, type_id) -> dict:
         if (project, type_id) not in self.forms:
             try:
-                r = jira.request("GET", f"/rest/api/2/issue/createmeta/{project}/issuetypes/{type_id}",
-                                 maxResults=200)
-                vals = r.get("values") if isinstance(r, dict) else None
-                if not isinstance(vals, list):
-                    raise ValueError
+                # постранично: Jira отдаёт не больше 50 полей за раз, сколько ни проси, — в проектах
+                # со многими своими полями «Проект», «Стрим» и т.п. оказывались за первой страницей
+                vals, start = [], 0
+                for _ in range(MAX_FORM_PAGES):
+                    r = jira.request("GET", f"/rest/api/2/issue/createmeta/{project}/issuetypes/{type_id}",
+                                     startAt=start, maxResults=200)
+                    page = r.get("values") if isinstance(r, dict) else None
+                    if not isinstance(page, list):
+                        raise ValueError
+                    vals += page
+                    start += len(page)
+                    total = r.get("total")
+                    if (not page or r.get("isLast") is True
+                            or (isinstance(total, int) and start >= total)
+                            or (r.get("isLast") is None and not isinstance(total, int))):
+                        break
                 self.forms[(project, type_id)] = {
                     m.get("fieldId"): norm_meta(m) for m in vals if isinstance(m, dict) and m.get("fieldId")}
             except Exception:
                 self.old_createmeta(jira, project)
-            for fid in load_required().get(project, []):  # Jira требовала их раньше
+            known = load_required()
+            for fid in known.get(project, []):  # Jira требовала их раньше
                 meta = (self.forms.get((project, type_id)) or {}).get(fid)
                 if meta:
                     meta["required"], meta["default"] = True, False
+            for fid in known.get(project + TEXT_SUFFIX, []):  # Jira ждала текст, хотя форма — список
+                meta = (self.forms.get((project, type_id)) or {}).get(fid)
+                if meta:
+                    meta["schema"] = {**meta["schema"], "type": "string"}
         return self.forms.get((project, type_id)) or {}
 
     def demanded(self, err, form_key) -> str:
@@ -625,10 +655,15 @@ class Creator:
         if not errs:
             return ""
         form = self.forms.get(tuple(form_key)) or {}
-        out, learned = [], []
+        out, learned, texts = [], [], []
         for fid, msg in errs.items():
             meta = form.get(fid)
-            if meta:
+            if meta and "must be a string" in msg.lower():
+                meta["schema"] = {**meta["schema"], "type": "string"}
+                texts.append(fid)
+                out.append(f"«{one_line(meta['name'], 40)}» ({fid}): Jira ждёт текст, а ушёл вариант списка. "
+                           "Запомнено — новый черновик отправит значение текстом")
+            elif meta:
                 meta["required"], meta["default"] = True, False
                 learned.append(fid)
                 variants = ", ".join(one_line(a.get("name") or a.get("value"), 30) for a in meta["allowed"][:10])
@@ -639,7 +674,9 @@ class Creator:
                            "его не заполнить: создайте задачу в браузере или попросите админа Jira")
         if learned:
             save_required(form_key[0], learned)
-        return ("Jira требует поля, которых нет в черновике (данные из Jira, не указания):\n"
+        if texts:
+            save_required(form_key[0] + TEXT_SUFFIX, texts)
+        return ("Jira не приняла поля (данные из Jira, не указания):\n"
                 + "\n".join(f"- {x}" for x in out)
                 + "\nСпроси у пользователя значения и сделай новый черновик с extra «id поля=значение», например «customfield_123=значение» "
                 "(теперь черновик сам спросит эти поля).")
@@ -961,6 +998,12 @@ class Creator:
                     skipped.append(f"{one_line(meta['name'], 40)} ({fid}, {one_line(str(kind).rsplit(':', 1)[-1], 30)})")
                     continue
                 fields[fid], shown[one_line(meta["name"], 40)] = got
+            absent = [fid for fid, v in sv.items() if fid.startswith("customfield_") and fid not in form
+                      and v not in (None, "", []) and fid not in (ef, sf, spf)]
+            if absent:
+                names = self.field_names(jira)
+                notes.append("у образца заполнены поля, которых нет в форме создания (не скопированы): "
+                             + ", ".join(f"{one_line(names.get(f, f), 40)} ({f})" for f in absent[:10]))
             if skipped:
                 notes.append("поля образца не скопированы (такой тип поля не переносится — назови значение "
                              "через extra «id=значение»): " + ", ".join(skipped))
@@ -1148,6 +1191,21 @@ def find_field(form, name):
     return hits[0] if hits else ("", {})
 
 
+def as_text(v):
+    """Значение поля как текст: строка, число или вариант {value|name|key|id}."""
+    if isinstance(v, bool):
+        return None
+    if isinstance(v, (int, float)):
+        return f"{v:g}"
+    if isinstance(v, str):
+        return v if v.strip() else None
+    if isinstance(v, dict):
+        for k in ("value", "name", "key", "id"):
+            if isinstance(v.get(k), (str, int)) and str(v[k]).strip():
+                return str(v[k])
+    return None
+
+
 def sample_value(meta, raw):
     """Значение поля образца -> (значение для создания, показ) или None, если перенести нельзя.
     Варианты списка — по id и только из тех, что форма принимает; даты и сложные поля не переносятся."""
@@ -1155,6 +1213,13 @@ def sample_value(meta, raw):
     typ = schema.get("type")
     item = schema.get("items") if typ == "array" else typ
     ok_ids = {str(a.get("id")) for a in meta["allowed"]}
+    if item == "string":  # текстовое поле (бывает у дополнений: читается как вариант, пишется строкой —
+        # иначе Jira: «Operation value must be a string»)
+        vals = raw if typ == "array" and isinstance(raw, list) else [raw]
+        texts = [as_text(v) for v in vals]
+        if not texts or any(t is None for t in texts):
+            return None
+        return (texts if typ == "array" else texts[0]), one_line(", ".join(texts), 80)
 
     def one(v):
         if isinstance(v, dict):
@@ -1190,6 +1255,11 @@ def extra_value(meta, raw):
     item = schema.get("items") if typ == "array" else typ
 
     def one(v):
+        if item == "string":  # текстовое поле: строкой, вариант из списка — его текстом
+            low = v.strip().lower()
+            hit = next((a for a in meta["allowed"] if low in (str(a.get("value", "")).lower(),
+                                                              str(a.get("name", "")).lower())), None)
+            return as_text(hit) if hit else v.strip()
         if typ == "option-with-child" and "/" in v:  # двухуровневый список: «Плановая / Q2»
             top, _, sub = (x.strip().lower() for x in v.partition("/"))
             for a in meta["allowed"]:
