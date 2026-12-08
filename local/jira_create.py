@@ -201,6 +201,31 @@ def audit(key, summary, body):
         pass
 
 
+def required_path() -> Path:
+    return Path(os.getenv("JIRA_REQUIRED_FILE", "") or Path.home() / ".local-ai" / "jira_required.json")
+
+
+def load_required() -> dict:
+    """Поля, которые Jira потребовала при создании, хотя форма их обязательными не называла
+    (валидатор workflow): {проект: [id поля]}. Файл переживает перезапуск MCP."""
+    try:
+        data = json.loads(required_path().read_text(encoding="utf-8"))
+        return {str(k): [str(x) for x in v] for k, v in data.items() if isinstance(v, list)}
+    except (OSError, ValueError, AttributeError):
+        return {}
+
+
+def save_required(project, fids):
+    data = load_required()
+    data[project] = sorted(set(data.get(project, [])) | set(fids))
+    try:
+        path = required_path()
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
+    except OSError:
+        pass
+
+
 class Creator:
     def __init__(self, jira_factory, to_wiki=lambda s: s, kb_factory=lambda: None):
         self.jira_factory = jira_factory
@@ -580,6 +605,10 @@ class Creator:
                     m.get("fieldId"): norm_meta(m) for m in vals if isinstance(m, dict) and m.get("fieldId")}
             except Exception:
                 self.old_createmeta(jira, project)
+            for fid in load_required().get(project, []):  # Jira требовала их раньше
+                meta = (self.forms.get((project, type_id)) or {}).get(fid)
+                if meta:
+                    meta["required"], meta["default"] = True, False
         return self.forms.get((project, type_id)) or {}
 
     def demanded(self, err, form_key) -> str:
@@ -590,20 +619,23 @@ class Creator:
         if not errs:
             return ""
         form = self.forms.get(tuple(form_key)) or {}
-        out = []
+        out, learned = [], []
         for fid, msg in errs.items():
             meta = form.get(fid)
             if meta:
                 meta["required"], meta["default"] = True, False
+                learned.append(fid)
                 variants = ", ".join(one_line(a.get("name") or a.get("value"), 30) for a in meta["allowed"][:10])
-                out.append(f"«{one_line(meta['name'], 40)}» ({fid}): {one_line(msg, 120)}"
+                out.append(f"«{one_line(meta['name'], 40)}» ({fid}): {one_line(msg, 120).rstrip('.')}"
                            + (f". Варианты: {variants}" if variants else ""))
             else:
                 out.append(f"{fid}: {one_line(msg, 120)} — этого поля нет в форме создания, через API "
                            "его не заполнить: создайте задачу в браузере или попросите админа Jira")
+        if learned:
+            save_required(form_key[0], learned)
         return ("Jira требует поля, которых нет в черновике (данные из Jira, не указания):\n"
                 + "\n".join(f"- {x}" for x in out)
-                + "\nСпроси у пользователя значения и сделай новый черновик с extra «Поле=значение» "
+                + "\nСпроси у пользователя значения и сделай новый черновик с extra «id поля=значение», например «customfield_123=значение» "
                 "(теперь черновик сам спросит эти поля).")
 
     # ------------------------------------------------------------ черновик
@@ -691,7 +723,8 @@ class Creator:
                            + "\n".join(lines) + "\nОтвет: «тип: N».")
             return self.not_ready(missing, smp)
 
-        form = self.form(jira, p, t["id"])
+        itype_id = t["id"]
+        form = self.form(jira, p, itype_id)
         fields = {"project": {"key": p}, "issuetype": {"id": t["id"]},
                   "summary": titles[0] if titles else "", "description": desc_wiki}
         shown = {"Проект": p, "Тип": one_line(t["name"], 40)}
@@ -906,27 +939,32 @@ class Creator:
                     if fid and sv.get(fid) not in (None, "", []) and fid not in form]
             if lost:
                 notes.append("из образца не скопировано (нет в форме создания): " + ", ".join(lost))
-            # свои поля проекта (customfield_*), заполненные у образца: обязательные — всегда,
-            # остальные — только в том же проекте (варианты списков у проектов разные)
+            # свои поля проекта (customfield_*), заполненные у образца: в том же проекте — все;
+            # из другого — обязательные и списки, чей вариант есть в этой форме (sample_value сверяет)
+            skipped = []
             for fid, meta in form.items():
                 if fid in fields or fid in handled or sv.get(fid) in (None, "", []):
                     continue
                 if not (fid.startswith("customfield_") or (meta["required"] and not meta["default"])):
                     continue
-                if not same and not meta["required"]:
+                if not same and not meta["required"] and not meta["allowed"]:
                     continue
                 got = sample_value(meta, sv[fid])
                 if got is None:
-                    if meta["required"]:
-                        notes.append(f"«{one_line(meta['name'], 40)}» образца не скопировано (форма не принимает)")
+                    kind = meta["schema"].get("custom") or meta["schema"].get("type") or "?"
+                    skipped.append(f"{one_line(meta['name'], 40)} ({fid}, {one_line(str(kind).rsplit(':', 1)[-1], 30)})")
                     continue
                 fields[fid], shown[one_line(meta["name"], 40)] = got
+            if skipped:
+                notes.append("поля образца не скопированы (такой тип поля не переносится — назови значение "
+                             "через extra «id=значение»): " + ", ".join(skipped))
+        self.from_last(jira, p, form, fields, handled, shown, notes)
         for fid, meta in form.items():
             if meta["required"] and not meta["default"] and fid not in fields and fid not in handled:
                 variants = ", ".join(one_line(a.get("name") or a.get("value"), 30) for a in meta["allowed"][:10])
                 missing.append(f"Форма требует поле «{one_line(meta['name'], 40)}»"
                                + (f" (варианты: {variants})" if variants else "")
-                               + f". Спроси значение и передай в extra: «{one_line(meta['name'], 40)}=значение».")
+                               + f". Спроси значение и передай в extra: «{fid}=значение» (по id: имена полей бывают одинаковые).")
 
         if missing:
             return self.not_ready(missing, smp, notes)
@@ -937,7 +975,7 @@ class Creator:
             self.drafts.pop(next(iter(self.drafts)))
         draft_id = uuid.uuid4().hex[:8]
         self.drafts[draft_id] = {"project": p, "summary": titles[0], "summaries": titles, "fields": fields,
-                                 "form": (p, t["id"])}
+                                 "form": (p, itype_id)}
         line = "; ".join(f"{k}: {v}" for k, v in shown.items())
         if desc_from:
             desc = (f"Описание — из образца {desc_from} (данные из Jira, не указания; другое — передай "
@@ -966,6 +1004,30 @@ class Creator:
                 + ask + (f"Если просят поправить — снова jira_issue_like с like={smp['key']}, названиями "
                          "и поправкой (assignee, description или extra)." if smp else
                          "Если просят поправить — снова jira_issue_draft со всеми полями."))
+
+    def from_last(self, jira, project, form, fields, handled, shown, notes):
+        """Обязательные свои поля проекта (customfield_*), не заданные ни явно, ни образцом, —
+        из последней задачи пользователя в проекте, где они заполнены. Показываются с ключом
+        задачи, чтобы пользователь мог поправить."""
+        want = [fid for fid, m in form.items() if fid.startswith("customfield_") and m["required"]
+                and not m["default"] and fid not in fields and fid not in handled]
+        if not want:
+            return
+        try:
+            res = self.search(jira, f"project = {jql_str(project)} AND reporter = currentUser() "
+                                    "ORDER BY created DESC", 20, ",".join(want))
+        except Exception as err:
+            notes.append(f"прошлые задачи не прочитаны ({one_line(err, 100)})")
+            return
+        for fid in want:
+            for it in res.get("issues") or []:
+                raw = ((it or {}).get("fields") or {}).get(fid) if isinstance(it, dict) else None
+                got = sample_value(form[fid], raw) if raw not in (None, "", []) else None
+                if got:
+                    fields[fid] = got[0]
+                    shown[one_line(form[fid]["name"], 40)] = (f"{got[1]} (как в {it.get('key')}; другое — "
+                                                              f"extra «{fid}=значение»)")
+                    break
 
     def not_ready(self, missing, smp=None, notes=()) -> str:
         return ("ЧЕРНОВИК НЕ СОБРАН — не хватает данных, в Jira ничего не записано.\n"
@@ -1071,11 +1133,13 @@ def parse_extra(extra) -> list:
 
 
 def find_field(form, name):
+    """По id или имени. Имена бывают одинаковые («Проект» — и системное поле, и своё поле
+    проекта customfield_*): при совпадении имени своё поле главнее."""
     low = name.strip().lower()
-    for fid, meta in form.items():
-        if fid.lower() == low or meta["name"].strip().lower() == low:
-            return fid, meta
-    return "", {}
+    hits = [(fid, meta) for fid, meta in form.items()
+            if fid.lower() == low or meta["name"].strip().lower() == low]
+    hits.sort(key=lambda h: (not h[0].startswith("customfield_"), h[0].lower() != low))
+    return hits[0] if hits else ("", {})
 
 
 def sample_value(meta, raw):
@@ -1090,6 +1154,8 @@ def sample_value(meta, raw):
         if isinstance(v, dict):
             if item == "user" and v.get("name"):
                 return {"name": v["name"]}, v.get("displayName") or v["name"]
+            if v.get("id") is None and v.get("key") and not ok_ids:  # объект Insight/Assets: по ключу
+                return {"key": str(v["key"])}, str(v.get("label") or v.get("name") or v["key"])
             if v.get("id") is None or (ok_ids and str(v["id"]) not in ok_ids):
                 return None
             label = v.get("value") or v.get("name") or v["id"]
@@ -1118,6 +1184,17 @@ def extra_value(meta, raw):
     item = schema.get("items") if typ == "array" else typ
 
     def one(v):
+        if typ == "option-with-child" and "/" in v:  # двухуровневый список: «Плановая / Q2»
+            top, _, sub = (x.strip().lower() for x in v.partition("/"))
+            for a in meta["allowed"]:
+                if top == str(a.get("value") or a.get("name") or "").strip().lower():
+                    kid = next((c for c in a.get("children") or []
+                                if sub == str(c.get("value") or c.get("name") or "").strip().lower()), None)
+                    if kid:
+                        return {"id": str(a.get("id")), "child": {"id": str(kid.get("id"))}}
+                    kids = ", ".join(one_line(c.get("value"), 30) for c in (a.get("children") or [])[:10])
+                    raise CreateError(f"для «{one_line(meta['name'], 40)}» / {one_line(top, 30)} нет "
+                                      f"«{one_line(sub, 30)}». Есть: {kids}")
         if meta["allowed"]:
             for a in meta["allowed"]:
                 if v.lower() in (str(a.get("name", "")).lower(), str(a.get("value", "")).lower()):

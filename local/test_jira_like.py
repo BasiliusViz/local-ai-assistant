@@ -305,7 +305,36 @@ def test_like_copies_custom_fields(env):
     form2 = FORM + [meta(team, "Команда", True, [{"id": "32", "value": "Infra"}], {"type": "option"})]
     _, tools = tools_for(form=form2, sample={team: {"id": "31", "value": "AppSec"}})
     out = tools.creator.draft(like="DEVSEC-40", summary="Дежурство")
-    assert out.startswith("ЧЕРНОВИК НЕ СОБРАН") and "«Команда» образца не скопировано" in out
+    assert out.startswith("ЧЕРНОВИК НЕ СОБРАН") and "не скопированы" in out and "Команда (customfield_12002" in out
+
+
+def test_like_copies_select_fields_like_stream_and_quota(env):
+    """«Проект», «Стрим заказчик», «Стрим исполнитель», «Тип квоты» — списки и объект Insight —
+    берутся из образца; тип, который не переносится, назван в заметке."""
+    sel = {"type": "option", "custom": "com.atlassian.jira.plugin.system.customfieldtypes:select"}
+    opts = lambda *v: [{"id": str(i), "value": x} for i, x in v]
+    form = FORM + [meta("customfield_11801", "Проект", False, opts((1, "AppSec"), (2, "Infra")), sel),
+                   meta("customfield_11802", "Стрим заказчик", False, opts((5, "Банк")), sel),
+                   meta("customfield_11803", "Стрим исполнитель", False, [],
+                        {"type": "array", "items": "any", "custom": "com.riadalabs.jira.plugins.insight:rlabs-customfield-default-object"}),
+                   meta("customfield_11804", "Тип квоты", False, [], {"type": "date"})]
+    fake, tools = tools_for(form=form, sample={
+        "customfield_11801": {"id": "2", "value": "Infra"}, "customfield_11802": {"id": "5", "value": "Банк"},
+        "customfield_11803": [{"key": "CMDB-7", "label": "Платформа"}], "customfield_11804": "2026-12-01"})
+    out = tools.creator.draft(like="DEVSEC-40", summary="Дежурство")
+    assert out.startswith("ЧЕРНОВИК ЗАДАЧИ"), out
+    assert "Проект: Infra" in out and "Стрим заказчик: Банк" in out and "Стрим исполнитель: Платформа" in out
+    assert "Тип квоты (customfield_11804, date)" in out
+    tools.creator.create(out.split()[2], "DEVSEC", "Дежурство")
+    f = posts(fake)[0]
+    assert f["customfield_11801"] == {"id": "2"} and f["customfield_11802"] == {"id": "5"}
+    assert f["customfield_11803"] == [{"key": "CMDB-7"}] and "customfield_11804" not in f
+
+    # образец из другого проекта: списки, чей вариант есть в этой форме, тоже берутся
+    sample = {"project": {"key": "PLAT"}, "customfield_11801": {"id": "2", "value": "Infra"}}
+    _, tools = tools_for(form=form, sample=sample)
+    out = tools.creator.draft(like="DEVSEC-40", summary="Дежурство", project="DEVSEC", version="18.5")
+    assert out.startswith("ЧЕРНОВИК ЗАДАЧИ") and "Проект: Infra" in out, out
 
 
 def test_issue_like_tool(env):
