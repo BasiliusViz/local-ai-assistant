@@ -206,7 +206,7 @@ def test_draft_full_and_create(env):
 def test_create_must_match_draft(env):
     fake, tools, _ = env
     did = draft_id(tools.creator.draft(**FULL))
-    with pytest.raises(c.CreateError):
+    with pytest.raises(c.CreateError, match='повтори вызов ровно так: draft_id=.*project=DEVSEC, summary="Ротация секретов"'.replace("п", "П", 1)):
         tools.creator.create(did, "DEVSEC", "Другое название")
     with pytest.raises(c.CreateError):
         tools.creator.create(did, "PLAT", "Ротация секретов")
@@ -421,3 +421,10 @@ def test_extra_cascading_select():
     assert c.extra_value(meta_, "Плановая") == {"id": "10401"}
     with pytest.raises(c.CreateError, match="Есть: Q2"):
         c.extra_value(meta_, "Плановая / Q9")
+
+
+def test_create_forgives_quotes_case_and_dot(env):
+    fake, tools, _ = env
+    out = tools.creator.draft(**FULL)
+    assert 'project=DEVSEC, summary="Ротация секретов"' in out  # точные значения для вызова
+    assert "DEVSEC-50" in tools.creator.create(draft_id(out), "devsec", "«ротация  секретов.»")

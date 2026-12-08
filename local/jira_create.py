@@ -201,6 +201,12 @@ def audit(key, summary, body):
         pass
 
 
+def loose(s) -> str:
+    """Название для сверки с черновиком: без кавычек вокруг, точки в конце, регистра и лишних пробелов."""
+    s = re.sub(r"\s+", " ", str(s or "")).strip().strip("«»\"'„“” ").rstrip(".").strip()
+    return s.casefold()
+
+
 def required_path() -> Path:
     return Path(os.getenv("JIRA_REQUIRED_FILE", "") or Path.home() / ".local-ai" / "jira_required.json")
 
@@ -991,7 +997,7 @@ class Creator:
                    f"«да» вызови jira_issue_create с draft_id={draft_id}, project={p}, count={len(titles)}. ")
         else:
             ask = ("Покажи пользователю всё это и спроси «Создать?». Только после явного «да» вызови "
-                   f"jira_issue_create с draft_id={draft_id}, project и summary ровно как здесь. ")
+                   f"jira_issue_create с draft_id={draft_id}, project={p}, summary={json.dumps(titles[0], ensure_ascii=False)}. ")
         return (f"ЧЕРНОВИК ЗАДАЧИ {draft_id} — в Jira ещё НИЧЕГО не создано"
                 + (f". Задач: {len(titles)}" if many else "") + ".\n"
                 + (f"Образец: {smp['key']} «{one_line(sv.get('summary'), 100)}» — поля взяты из него"
@@ -1062,12 +1068,12 @@ class Creator:
         if len(titles) > 1:
             if (str(project or "").strip().upper() != d["project"]
                     or str(count or "").strip() != str(len(titles))):
-                raise CreateError(f"проект или число задач не совпадают с черновиком (там {d['project']}, "
-                                  f"{len(titles)} задач). Передай их ровно как в черновике")
-        elif (str(project or "").strip().upper() != d["project"]
-                or re.sub(r"\s+", " ", str(summary or "")).strip() != d["summary"]):
-            raise CreateError("проект или название не совпадают с черновиком. Передай их ровно "
-                              "как в черновике или сделай новый черновик")
+                raise CreateError(f"проект или число задач не совпадают с черновиком. Повтори вызов: "
+                                  f"draft_id={did}, project={d['project']}, count={len(titles)}")
+        elif str(project or "").strip().upper() != d["project"] or loose(summary) != loose(d["summary"]):
+            raise CreateError(f"проект или название не совпадают с черновиком. Повтори вызов ровно так: "
+                              f"draft_id={did}, project={d['project']}, "
+                              f"summary={json.dumps(d['summary'], ensure_ascii=False)}")
         allowed = allowed_projects()
         if allowed and not project_ok(d["project"], allowed):
             raise CreateError(f"в проект {d['project']} писать не разрешено")
