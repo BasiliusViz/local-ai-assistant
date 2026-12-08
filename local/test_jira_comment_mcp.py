@@ -118,7 +118,7 @@ def test_stdio_protocol():
         "jira_comment_draft", "jira_comment_send", "jira_my_issues", "jira_analyze",
         "jira_team_epics", "jira_epic_info", "jira_sprints", "jira_versions", "jira_issue_types",
         "jira_issue_draft", "jira_issue_like", "jira_issue_create", "jira_split_draft", "jira_split_create",
-        "jira_bulk_comment_draft", "jira_bulk_comment_send"}
+        "jira_bulk_comment_draft", "jira_bulk_comment_send", "jira_issue_edit_draft", "jira_issue_edit"}
     assert lines[2]["result"]["isError"] is True
 
 

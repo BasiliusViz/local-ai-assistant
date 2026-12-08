@@ -30,7 +30,9 @@
     python local/jira_comment_mcp.py --analyze DEVSEC-123         пачка для анализа (или номер)
     python local/jira_comment_mcp.py --epics                      эпики команды
     python local/jira_comment_mcp.py --create                     задача: вопросы -> черновик -> «да»
+    python local/jira_comment_mcp.py --edit DEVSEC-123            правка: «поле: значение» -> черновик -> «да»
 Подзадачи и комментарий во много задач — jira_bulk.py (только через Continue).
+Правка задачи и смена статуса — jira_edit.py.
 
 Мои задачи и анализ (jira_my_issues, jira_analyze) — в jira_tasks.py, там же
 переменные KB_URL и ANALYZE_BUDGET. Создание задач — в jira_create.py, там же
@@ -53,6 +55,7 @@ from typing import Any
 
 import jira_bulk  # подзадачи и комментарий во много задач: черновик -> «да»
 import jira_create  # создание задач: черновик -> «да» -> задача
+import jira_edit  # правка задачи и смена статуса: черновик «было -> стало» -> «да»
 import jira_tasks  # мои задачи и анализ задачи — только чтение
 
 SERVER_NAME = "jira-comments"
@@ -194,6 +197,7 @@ class Tools:
         self.tasks = jira_tasks.Tasks(jira_factory, kb_factory)
         self.creator = jira_create.Creator(jira_factory, md_to_wiki, kb_factory)
         self.bulk = jira_bulk.Bulk(jira_factory, self.creator, self.tasks, md_to_wiki, audit)
+        self.editor = jira_edit.Editor(jira_factory, self.creator, self.tasks, md_to_wiki)
 
     def allowed_projects(self):
         raw = os.getenv("JIRA_WRITE_PROJECTS", "")
@@ -332,7 +336,7 @@ TOOL_DEFS = [
             "required": ["draft_id", "key", "text"],
         },
     },
-] + jira_tasks.TOOL_DEFS + jira_create.TOOL_DEFS + jira_bulk.TOOL_DEFS
+] + jira_tasks.TOOL_DEFS + jira_create.TOOL_DEFS + jira_bulk.TOOL_DEFS + jira_edit.TOOL_DEFS
 
 
 # ------------------------------------------------------- MCP по stdio
@@ -388,6 +392,8 @@ def handle(msg: dict, tools: Tools):
                 text = jira_create.call(tools.creator, name, args)
                 if text is None:
                     text = jira_bulk.call(tools.bulk, name, args)
+                if text is None:
+                    text = jira_edit.call(tools.editor, name, args)
                 if text is None:
                     raise JiraError(f"нет такого инструмента: {name}")
             return ok({"content": [{"type": "text", "text": text}]})
@@ -511,6 +517,44 @@ def try_create(answer=input, tools=None):
         sys.exit(1)
 
 
+EDIT_ANSWERS = {
+    "название": "summary", "описание": "description", "режим": "description_mode", "исполнитель": "assignee",
+    "приоритет": "priority", "версия": "version", "эпик": "epic", "спринт": "sprint", "оценка": "story_points",
+    "sp": "story_points", "метки": "labels", "компоненты": "components", "поле": "extra", "статус": "status",
+}
+
+
+def try_edit(key, answer=input, tools=None):
+    """Правка задачи без Continue и модели: «поле: значение» -> черновик «было -> стало» -> «да».
+    Те же проверки, что у инструментов (JIRA_WRITE_PROJECTS, сверка перед записью)."""
+    tools = tools or Tools()
+    args: dict = {}
+    print("Что поменять — по строке «поле: значение», пустая строка — готово. Поля: " + ", ".join(EDIT_ANSWERS))
+    while True:
+        line = answer("> ").strip()
+        if not line:
+            break
+        name, sep, value = line.partition(":")
+        field = EDIT_ANSWERS.get(name.strip().lower())
+        if sep and field:
+            args[field] = value.strip()
+        else:
+            print(f"Не понял «{line}»")
+    try:
+        out = tools.editor.draft(key, **args)
+        if not out.startswith("ЧЕРНОВИК ПРАВКИ"):
+            print(out.split("\nСпроси пользователя")[0])
+            return
+        print(out.split("\nПокажи пользователю")[0].rstrip())
+        if answer("Изменить? (да/нет): ").strip().lower() not in ("да", "д", "yes", "y"):
+            print("Не изменено.")
+            return
+        print(tools.editor.edit(out.split()[2], key.strip().upper()))
+    except (JiraError, jira_tasks.TaskError, jira_create.CreateError) as e:
+        print(f"Ошибка: {e}")
+        sys.exit(1)
+
+
 if __name__ == "__main__":
     if sys.platform == "win32":  # кириллица в консоли Windows
         for s in (sys.stdin, sys.stdout):
@@ -521,6 +565,8 @@ if __name__ == "__main__":
         try_comment(sys.argv[2], sys.argv[3])
     elif sys.argv[1:] == ["--create"]:
         try_create()
+    elif len(sys.argv) == 3 and sys.argv[1] == "--edit":
+        try_edit(sys.argv[2])
     elif sys.argv[1:] == ["--epics"]:
         try:
             print(Tools().creator.team_epics())
