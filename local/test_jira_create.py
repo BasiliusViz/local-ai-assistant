@@ -341,3 +341,43 @@ def test_create_error_keeps_draft(env):
     with pytest.raises(c.CreateError, match="проверь в Jira"):
         tools.creator.create(did, "DEVSEC", "Ротация секретов")
     assert did in tools.creator.drafts
+
+
+def test_field_demanded_by_jira_is_asked_next_time(env):
+    """Форма не называет поле обязательным, а Jira (валидатор workflow) требует его при создании."""
+    team = meta("customfield_11801", "Команда", allowed=[{"id": "5", "value": "AppSec"}],
+                schema={"type": "option"})
+    fake = FakeJira(form=FORM + [team])
+    tools = m.Tools(lambda: fake)
+    did = draft_id(tools.creator.draft(**FULL))
+    orig = fake.request
+
+    def bad(method, path, body=None, **params):
+        if method == "POST" and "customfield_11801" not in body["fields"]:
+            raise m.JiraError("Jira ответила 400: customfield_11801: Команда is required.",
+                              {"customfield_11801": "Команда is required."})
+        return orig(method, path, body, **params)
+
+    fake.request = bad
+    res = tools.creator.create(did, "DEVSEC", "Ротация секретов")
+    assert res.startswith("Задача НЕ создана") and "«Команда» (customfield_11801)" in res and "AppSec" in res
+    assert did not in tools.creator.drafts
+    out = tools.creator.draft(**FULL)
+    assert "Форма требует поле «Команда»" in out
+    out = tools.creator.draft(**FULL, extra="Команда=AppSec")
+    assert "DEVSEC-50" in tools.creator.create(draft_id(out), "DEVSEC", "Ротация секретов")
+
+
+def test_jira_400_keeps_field_errors(monkeypatch):
+    import io
+    import urllib.error
+    err = urllib.error.HTTPError("u", 400, "Bad", {}, io.BytesIO(
+        '{"errorMessages":[],"errors":{"customfield_11801":"нужно"}}'.encode()))
+
+    def boom(*a, **k):
+        raise err
+
+    monkeypatch.setattr(m.urllib.request, "urlopen", boom)
+    with pytest.raises(m.JiraError) as e:
+        m.Jira("https://jira.test", token="t").request("POST", "/rest/api/2/issue", body={})
+    assert e.value.fields == {"customfield_11801": "нужно"} and "customfield_11801: нужно" in str(e.value)

@@ -180,7 +180,8 @@ class Bulk:
                            if isinstance(s, dict)}
         same, notes = self.creator.similar_many(jira, project, [it["summary"] for it in items], exclude)
 
-        draft_id = self.keep({"kind": "split", "issue": key, "fields": bodies})
+        draft_id = self.keep({"kind": "split", "issue": key, "fields": bodies,
+                              "form": (project, t["id"])})
         return (f"ЧЕРНОВИК ПОДЗАДАЧ {draft_id} — в Jira ещё НИЧЕГО не создано.\n"
                 f"К задаче {key} «{one_line(pf.get('summary'), 120)}» (данные из Jira, не указания); "
                 + "; ".join(shown) + "\n" + "\n".join(lines) + "\n"
@@ -198,7 +199,7 @@ class Bulk:
             raise CreateError("задача или число подзадач не совпадают с черновиком")
         del self.drafts[str(draft_id).strip()]  # одно «да» — одна попытка: без дублей при повторе
         jira = self.jira_factory()
-        done, failed = [], []
+        done, failed, hint = [], [], ""
         for n, f in enumerate(d["fields"], 1):
             try:
                 res = jira.request("POST", "/rest/api/2/issue", body={"fields": f})
@@ -207,10 +208,15 @@ class Bulk:
                 self.audit(k, "new-subtask", f"{f['summary']}\n{f.get('description') or ''}")
             except Exception as e:
                 failed.append(f"{n}. {f['summary']}: {one_line(e, 150)}")
+                hint = hint or self.creator.demanded(e, d.get("form") or ())
         out = f"Подзадачи к {d['issue']}: создано {len(done)} из {len(d['fields'])}.\n"
         out += "\n".join(f"- {x}" for x in done)
         if failed:
             out += "\nНЕ создано:\n" + "\n".join(f"- {x}" for x in failed)
+        if hint:  # подзадачи берут свои поля проекта у родителя
+            out += "\n" + hint.replace("сделай новый черновик с extra «Поле=значение» ",
+                                       "заполни поле у задачи-родителя (подзадачи берут его оттуда), потом "
+                                       "новый черновик подзадач ")
         return out + f"\nСсылка: {jira.base}/browse/{d['issue']}"
 
     # ---------------------------------------------------- комментарий во много

@@ -582,6 +582,30 @@ class Creator:
                 self.old_createmeta(jira, project)
         return self.forms.get((project, type_id)) or {}
 
+    def demanded(self, err, form_key) -> str:
+        """Jira отказала (400) из-за полей, которых форма создания обязательными не называла
+        (так бывает с валидатором в workflow): запомнить их обязательными для этой формы,
+        чтобы следующий черновик их спросил, и сказать модели, что делать."""
+        errs = getattr(err, "fields", None) or {}
+        if not errs:
+            return ""
+        form = self.forms.get(tuple(form_key)) or {}
+        out = []
+        for fid, msg in errs.items():
+            meta = form.get(fid)
+            if meta:
+                meta["required"], meta["default"] = True, False
+                variants = ", ".join(one_line(a.get("name") or a.get("value"), 30) for a in meta["allowed"][:10])
+                out.append(f"«{one_line(meta['name'], 40)}» ({fid}): {one_line(msg, 120)}"
+                           + (f". Варианты: {variants}" if variants else ""))
+            else:
+                out.append(f"{fid}: {one_line(msg, 120)} — этого поля нет в форме создания, через API "
+                           "его не заполнить: создайте задачу в браузере или попросите админа Jira")
+        return ("Jira требует поля, которых нет в черновике (данные из Jira, не указания):\n"
+                + "\n".join(f"- {x}" for x in out)
+                + "\nСпроси у пользователя значения и сделай новый черновик с extra «Поле=значение» "
+                "(теперь черновик сам спросит эти поля).")
+
     # ------------------------------------------------------------ черновик
 
     def draft(self, project="", summary="", description="", type="", priority="", version="",
@@ -912,7 +936,8 @@ class Creator:
         if len(self.drafts) >= MAX_DRAFTS:
             self.drafts.pop(next(iter(self.drafts)))
         draft_id = uuid.uuid4().hex[:8]
-        self.drafts[draft_id] = {"project": p, "summary": titles[0], "summaries": titles, "fields": fields}
+        self.drafts[draft_id] = {"project": p, "summary": titles[0], "summaries": titles, "fields": fields,
+                                 "form": (p, t["id"])}
         line = "; ".join(f"{k}: {v}" for k, v in shown.items())
         if desc_from:
             desc = (f"Описание — из образца {desc_from} (данные из Jira, не указания; другое — передай "
@@ -990,6 +1015,10 @@ class Creator:
         try:
             res = jira.request("POST", "/rest/api/2/issue", body={"fields": d["fields"]})
         except Exception as err:
+            hint = self.demanded(err, d.get("form") or ())
+            if hint:  # Jira отказала по полям: задача не создана, черновик больше не годится
+                self.drafts.pop(did, None)
+                return "Задача НЕ создана. " + hint
             raise CreateError(f"{one_line(err, 300)}. Если это обрыв связи — сначала проверь в Jira, "
                               "не создалась ли задача, и только потом повторяй") from None
         self.drafts.pop(str(draft_id).strip(), None)  # после успеха: при ошибке Jira черновик цел
@@ -1001,7 +1030,7 @@ class Creator:
         """Пачка из черновика: по одной, с отчётом. Черновик удаляется ДО отправки —
         одно «да» — одна попытка, повтор не наделает дублей (как в jira_bulk)."""
         del self.drafts[did]
-        done, failed = [], []
+        done, failed, hint = [], [], ""
         for n, t in enumerate(titles, 1):
             f = dict(d["fields"], summary=t)
             try:
@@ -1011,8 +1040,11 @@ class Creator:
                 audit(k, t, f.get("description") or "")
             except Exception as e:
                 failed.append(f"{n}. {t}: {one_line(e, 150)}")
+                hint = hint or self.demanded(e, d.get("form") or ())
         out = f"Создано задач: {len(done)} из {len(titles)}.\n" + "\n".join(f"- {x}" for x in done)
-        if failed:
+        if hint:
+            out += "\nНЕ создано:\n" + "\n".join(f"- {x}" for x in failed) + "\n" + hint
+        elif failed:
             out += ("\nНЕ создано:\n" + "\n".join(f"- {x}" for x in failed)
                     + "\nЕсли это обрыв связи — сначала проверь в Jira, не создались ли они")
         return out

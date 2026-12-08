@@ -67,7 +67,9 @@ KEY_RE = re.compile(r"^[A-Z][A-Z0-9_]+-\d+$")
 
 
 class JiraError(Exception):
-    pass
+    def __init__(self, msg, fields=None):
+        super().__init__(msg)
+        self.fields = fields or {}  # 400 при создании: {id поля: сообщение Jira}
 
 
 class Jira:
@@ -94,13 +96,19 @@ class Jira:
                 raw = r.read().decode("utf-8")
                 return json.loads(raw) if raw else {}
         except urllib.error.HTTPError as e:
-            detail = e.read().decode("utf-8", "replace")[:300]
+            raw = e.read().decode("utf-8", "replace")
+            fields = {}
+            try:
+                fields = {str(k): str(v) for k, v in (json.loads(raw).get("errors") or {}).items()}
+            except (ValueError, AttributeError):
+                pass
+            detail = ("; ".join(f"{k}: {v}" for k, v in fields.items()) or raw)[:300]
             hint = {
                 401: "токен не принят — проверьте JIRA_TOKEN",
                 403: "нет прав на эту задачу или на комментарии в ней",
                 404: "задача не найдена (или нет прав её видеть)",
             }.get(e.code, detail)
-            raise JiraError(f"Jira ответила {e.code}: {hint}") from None
+            raise JiraError(f"Jira ответила {e.code}: {hint}", fields) from None
         except (urllib.error.URLError, OSError) as e:
             raise JiraError(f"Jira недоступна: {e}") from None
 
