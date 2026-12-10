@@ -152,7 +152,8 @@ win_old/     бывший Windows-стенд сервера, не поддерж
 
 - `OLLAMA_URL` — адрес, `OLLAMA_API_KEY` — ключ шлюза
 - Шлюз без Bearer: `OLLAMA_AUTH_HEADER=x-api-key`, `OLLAMA_AUTH_PREFIX=` (пустой)
-- Шлюз пускает только `/api/embed`, а `/v1` закрыт: `OLLAMA_API=native`
+- Шлюз пускает `/api/*` и `/v1` (проверено 10.12.2026, `check-ollama-gateway.sh --v1`);
+  `OLLAMA_API=native` в `.env` — по старой памяти о закрытом `/v1`
 - Continue ходит в модель напрямую: ключ в его конфиге — в
   `requestOptions.headers`, не в `apiKey`
 - Ответ из двух символов = упёрлись в `num_ctx=4096` по умолчанию; лечится

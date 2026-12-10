@@ -15,17 +15,20 @@
 #
 # Код выхода: 0 — всё нужное открыто, 1 — что-то закрыто, 2 — ошибка запуска.
 #
-#     ./check-ollama-gateway.sh --v1
+#     ./check-ollama-gateway.sh --v1           # длинный запрос ~8 тыс. токенов
+#     ./check-ollama-gateway.sh --v1 32000     # ~32 тыс.: настоящий размер окна
 #
 # Проверка под OpenCode и другие клиенты с OpenAI-совместимым API: пускает ли
 # шлюз /v1/models и /v1/chat/completions и какое окно контекста у модели при
 # запросе через /v1 (там num_ctx не передать — действует настройка сервера
 # Ollama). В этом режиме модель ГЕНЕРИРУЕТ: один ответ длиной в токен на
-# короткий запрос и на длинный (~8 тыс. токенов), то есть грузит видеокарту
-# на несколько секунд.
+# короткий запрос и на длинный, то есть грузит видеокарту на несколько
+# секунд (на 32 тыс. токенов — до минуты).
 
 MODE=api
 [ "${1:-}" = "--v1" ] && MODE=v1
+SIZE="${2:-8000}"
+case "$SIZE" in *[!0-9]*|"") echo "Размер запроса — число токенов" >&2; exit 2 ;; esac
 
 set -u
 cd "$(dirname "$0")"
@@ -89,9 +92,9 @@ if [ "$MODE" = v1 ]; then
         # Длинный запрос: Ollama молча обрезает промпт до своего окна, а в usage
         # пишет, сколько токенов осталось. Меньше отправленного — это и есть окно
         echo
-        echo "Окно контекста через /v1 (отправляем ~8 тыс. токенов)..."
+        echo "Окно контекста через /v1 (отправляем ~$SIZE токенов)..."
         REQ=$(python3 -c "import json,sys; print(json.dumps({'model': sys.argv[1], 'max_tokens': 1,
-'messages': [{'role': 'user', 'content': 'apple ' * 8000 + 'Ответь: да'}]}))" "$MODEL")
+'messages': [{'role': 'user', 'content': 'apple ' * int(sys.argv[2]) + 'Ответь: да'}]}))" "$MODEL" "$SIZE")
         OUT=$(printf '%s' "$REQ" | curl -s -m 300 -H "$HEADER" -H 'Content-Type: application/json' \
             -X POST --data-binary @- "$BASE/v1/chat/completions")
         PT=$(printf '%s' "$OUT" | python3 -c "import json,sys
@@ -100,12 +103,18 @@ except Exception: print('')")
         if [ -z "$PT" ]; then
             red "  не удалось прочитать usage: $(printf '%s' "$OUT" | cut -c1-200)"
             FAIL=1
-        elif [ "$PT" -lt 7000 ]; then
-            red "  окно ~$PT токенов: промпт обрезан. Для OpenCode мало — на сервере"
-            red "  Ollama нужен OLLAMA_CONTEXT_LENGTH=16384 или вариант модели с num_ctx 16384"
-            FAIL=1
+        elif [ "$PT" -lt $((SIZE * 7 / 8)) ]; then
+            # Промпт обрезан: сколько дошло — столько и окно
+            if [ "$PT" -lt 16000 ]; then
+                red "  окно ~$PT токенов: промпт обрезан. Для OpenCode мало — на сервере"
+                red "  Ollama нужен OLLAMA_CONTEXT_LENGTH=32768 или вариант модели с num_ctx 32768"
+                FAIL=1
+            else
+                grn "  окно ~$PT токенов (промпт обрезан до него) — для OpenCode хватает"
+            fi
         else
             grn "  окно не меньше $PT токенов: длинный промпт прошёл целиком"
+            [ "$SIZE" -lt 16000 ] && echo "  Настоящий размер окна: ./check-ollama-gateway.sh --v1 32000"
         fi
     fi
     echo
