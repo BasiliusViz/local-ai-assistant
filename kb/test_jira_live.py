@@ -260,6 +260,47 @@ class QueryTest(unittest.TestCase):
         self.assertIn("исправь условие", str(ctx.exception))
         self.assertIn("foo", str(ctx.exception))
 
+    def test_small_answer_untouched(self):
+        self.client.get.return_value = {"total": 1, "issues": [raw_issue("DEV-1")]}
+        res = jira_live.query("x = 1")
+        self.assertNotIn("truncated", res)
+
+    def test_long_list_cut_to_budget(self):
+        issues = [raw_issue(f"DEV-{i}") for i in range(50)]
+        for r in issues:
+            r["fields"]["summary"] = "длинный заголовок " * 20
+        self.client.get.return_value = {"total": 900, "issues": issues}
+        with mock.patch.object(jira_live, "MAX_CHARS", 3000):
+            res = jira_live.query("x = 1", max_results=50)
+        self.assertLessEqual(jira_live._size(res), 3000)
+        self.assertGreater(len(res["issues"]), 0)
+        self.assertLess(len(res["issues"]), 50)
+        # Порядок Jira сохранён: обрезается хвост
+        self.assertEqual(res["issues"][0]["key"], "DEV-0")
+        self.assertIn(f"Показано {len(res['issues'])} из 900", res["truncated"])
+
+    def test_detailed_capped(self):
+        self.client.get.return_value = {"total": 0, "issues": []}
+        jira_live.query("", max_results=50, detailed=True)
+        self.assertEqual(self.client.get.call_args.kwargs["maxResults"], jira_live.MAX_DETAILED)
+
+    def test_one_issue_loses_old_comments_first(self):
+        raw = raw_issue("DEV-5")
+        raw["fields"]["comment"]["comments"] = [
+            {"author": {"displayName": "Петров"}, "created": f"2026-10-{i + 1:02d}",
+             "body": f"комментарий {i} " + "слово " * 120}
+            for i in range(10)
+        ]
+        self.client.get.return_value = {"total": 1, "issues": [raw]}
+        with mock.patch.object(jira_live, "MAX_CHARS", 3000):
+            res = jira_live.query(issue_key="DEV-5")
+        card = res["issues"][0]
+        self.assertLessEqual(jira_live._size(res), 3000)
+        self.assertTrue(card["comments"])
+        # Остались самые новые
+        self.assertTrue(card["comments"][-1]["text"].startswith("комментарий 9"))
+        self.assertIn("старые комментарии", res["truncated"])
+
 
 if __name__ == "__main__":
     unittest.main()

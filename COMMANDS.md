@@ -1,3 +1,22 @@
+# jira_query: ответ влезает в окно модели
+
+12.12.2026. После `JIRA_LIVE_PROJECTS=` (все 14 проектов) любой вопрос про
+Jira давал в Continue «message exceeds context limit»: `jira_query` отдавал
+до 50 задач, и они не влезали в 16k. Теперь ответ ужимается до
+`JIRA_LIVE_MAX_CHARS` (12000 символов), подробных карточек — не больше 10.
+На сервере, из папки репозитория:
+
+```bash
+git pull
+docker compose up -d --build kb dojo
+docker compose exec kb python -m kb.test_jira_live
+```
+
+Проверка в Continue: общий вопрос без проекта («открытые баги в jira»).
+Ждём ответ без ошибки и фразу вроде «показано 15 из 900, уточните запрос».
+Если ошибка осталась — раскрыть вызов инструмента в Continue и прислать, что
+за вызов (jql, max_results) и что было до него в чате.
+
 # Шлюз Ollama под OpenCode — проверка /v1
 
 09.12.2026. OpenCode ходит в модель только через `/v1/chat/completions`

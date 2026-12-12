@@ -23,6 +23,7 @@ Jira: «сколько багов Critical», «что сейчас открыт
 
 from __future__ import annotations
 
+import json
 import os
 import re
 import threading
@@ -36,6 +37,14 @@ from jira import sync as jira_sync
 MAX_JQL = 1000
 MAX_RESULTS = 50
 DEFAULT_RESULTS = 20
+# Подробная карточка в разы тяжелее краткой: больше 10 за раз не отдаём
+MAX_DETAILED = 10
+# Бюджет ответа в символах JSON. Continue держит ответ инструмента в окне
+# модели (contextLength 16k токенов), и туда же — правила, описания
+# инструментов и вся история. Русский текст — примерно 2–3 символа на токен,
+# 12 тыс. символов — около 5 тыс. токенов. Не влезло — обрезаем и говорим
+# модели, сколько всего и как сузить запрос
+MAX_CHARS = int(os.getenv("JIRA_LIVE_MAX_CHARS", "12000") or 12000)
 # Модель ждёт ответа в чате: минута на запрос, как у выгрузки, — слишком
 TIMEOUT = 20
 # Сколько ждать, пока Jira занята предыдущим живым запросом
@@ -402,6 +411,8 @@ def _run(
         if issue_key:
             fields.append("comment")
         limit = max(1, min(int(max_results or DEFAULT_RESULTS), MAX_RESULTS))
+        if detailed:
+            limit = min(limit, MAX_DETAILED)
         data = c.get(
             "/rest/api/2/search",
             jql=full,
@@ -433,4 +444,66 @@ def _run(
             ]
         issues.append(card)
 
-    return {"total": int(data.get("total", 0)), "issues": issues, "jql": full}
+    total = int(data.get("total", 0))
+    result = {"total": total, "issues": issues, "jql": full}
+    return fit_budget(result, MAX_CHARS)
+
+
+def _size(obj) -> int:
+    return len(json.dumps(obj, ensure_ascii=False))
+
+
+def fit_budget(result: dict, budget: int) -> dict:
+    """Ужать ответ до budget символов JSON, чтобы он влез в окно модели.
+
+    Список задач — обрезается хвост (порядок уже задан ORDER BY), одна
+    задача — сначала уходят старые комментарии, потом укорачивается описание.
+    Модели говорим, что обрезано и как сузить запрос.
+    """
+    issues = result["issues"]
+    if _size(result) <= budget:
+        return result
+
+    # Одна задача: режем комментарии от старых к новым, затем описание
+    if len(issues) == 1:
+        card = issues[0]
+        cut = []
+        while card.get("comments") and _size(result) > budget:
+            card["comments"].pop(0)
+            cut.append("старые комментарии")
+        if _size(result) > budget and card.get("description"):
+            over = _size(result) - budget
+            card["description"] = card["description"][: max(0, len(card["description"]) - over - 20)] + "…"
+            cut.append("описание")
+        if _size(result) > budget and card.get("fields"):
+            card.pop("fields")
+            cut.append("дополнительные поля")
+        if cut:
+            result["truncated"] = (
+                f"Ответ ужат, чтобы влезть в окно модели: урезаны {', '.join(dict.fromkeys(cut))}. "
+                "Полностью — по ссылке на задачу."
+            )
+        return result
+
+    # Список: оставляем столько задач с начала, сколько влезает
+    def note(shown: int) -> str:
+        return (
+            f"Показано {shown} из {result['total']}: больше не влезает в окно модели. "
+            "Скажи пользователю об этом и предложи сузить запрос (проект, статус, срок, "
+            "исполнитель) или посчитать через count_only=True. Не вызывай повторно "
+            "то же самое с большим max_results."
+        )
+
+    kept = []
+    result["issues"] = kept
+    for card in issues:
+        kept.append(card)
+        if _size({**result, "truncated": note(len(kept))}) > budget:
+            kept.pop()
+            break
+    if not kept:
+        # Даже одна карточка не влезла (огромные поля) — отдаём её ужатой
+        one = fit_budget({**result, "issues": [issues[0]]}, budget)
+        kept.extend(one["issues"])
+    result["truncated"] = note(len(kept))
+    return result
