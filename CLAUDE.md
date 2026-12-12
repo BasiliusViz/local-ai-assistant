@@ -166,7 +166,10 @@ win_old/     бывший Windows-стенд сервера, не поддерж
 120 тыс. кусков, ссылки на страницы в ответах), DefectDojo (в том числе обзор
 по всем продуктам), код и граф, расширение запроса.
 
-Написано, но на живом стенде **не проверялось**: Jira (индекс и `jira_query`), `repos/sync.py` на
+`jira_query` (12.12.2026): живая Jira по всем 14 проектам из Continue; ответ
+ужимается до `JIRA_LIVE_MAX_CHARS`, иначе переполнял окно 16k.
+
+Написано, но на живом стенде **не проверялось**: индекс Jira (`jira_search`), `repos/sync.py` на
 живых серверах, ветки DefectDojo (`dojo_compare.py`, живой API), релиз CB18.5
 (`cb_search`; `cb-graph` на SQLite развёрнут, в Continue не проверен; карточки `cb_repos` и
 Obsidian — только тесты, `guides/PLAN-CB-GRAPH.md`).

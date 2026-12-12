@@ -1,3 +1,20 @@
+# jira_search: тоже ужимается
+
+12.12.2026. Ошибка «exceeds context limit» осталась: падал `jira_search`
+(индекс), 25 задач. Теперь по умолчанию 10 (максимум 25) и тот же предел
+`JIRA_LIVE_MAX_CHARS`. Причина глубже — правила и описания всех
+инструментов занимают ~15–20 тыс. токенов из 24 тыс. На сервере:
+
+```bash
+git pull
+docker compose up -d --build kb dojo
+docker compose exec kb python -m kb.test_jira_live
+```
+
+Ждём `Ran 29 tests ... OK`. Затем в Continue, в новом чате, тот же вопрос.
+Если всё равно падает — `JIRA_LIVE_MAX_CHARS=6000` в `.env` и
+`docker compose up -d kb` (без пересборки).
+
 # jira_query: ответ влезает в окно модели
 
 12.12.2026. После `JIRA_LIVE_PROJECTS=` (все 14 проектов) любой вопрос про

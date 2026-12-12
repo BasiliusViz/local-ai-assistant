@@ -359,7 +359,7 @@ def jira_search(
     sprint: str | None = None,
     field: str | None = None,
     field_value: str | None = None,
-    top_k: int = 25,
+    top_k: int = 10,
     response_format: str = "concise",
 ) -> dict:
     """ЗАДАЧИ JIRA: кто над чем работает и что в каком статусе.
@@ -412,7 +412,7 @@ def jira_search(
             "Исправить в версиях", "Приоритет", "Тип", "Метки" и свои поля
             компании. Без field_value вернёт список значений этого поля
         field_value: значение поля field, можно неполное
-        top_k: сколько задач вернуть, по умолчанию 25
+        top_k: сколько задач вернуть, по умолчанию 10, максимум 25
         response_format: "concise" (по умолчанию) — номер, заголовок, статус,
             исполнитель, ссылка. "detailed" — плюс тип, приоритет, автор и
             фрагмент текста, по которому задача нашлась
@@ -455,7 +455,7 @@ def jira_search(
             project=project,
             status=status,
             issue_key=issue_key,
-            top_k=top_k,
+            top_k=max(1, min(int(top_k or 10), 25)),
             epic=epic,
             sprint=sprint,
             field=field,
@@ -481,7 +481,9 @@ def jira_search(
         return {"found": 0, "results": [], "applied_filters": applied, "hint": hint}
 
     detailed = response_format == "detailed"
-    return {
+    # Ответ ужимается тем же бюджетом, что и у jira_query: иначе вместе с
+    # правилами и описаниями инструментов он не влезает в окно Continue
+    return jira_live.trim_list({
         "found": len(issues),
         "results": [i.as_dict(detailed=detailed) for i in issues],
         # Что реально применилось. Молчаливый фильтр — самая частая причина
@@ -495,7 +497,7 @@ def jira_search(
             "(например другой однофамилец) — скажи об этом, а не делай вид, "
             "что нашёл именно запрошенное."
         ),
-    }
+    }, "results", jira_live.MAX_CHARS)
 
 
 @mcp.tool(

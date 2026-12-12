@@ -485,25 +485,40 @@ def fit_budget(result: dict, budget: int) -> dict:
             )
         return result
 
-    # Список: оставляем столько задач с начала, сколько влезает
-    def note(shown: int) -> str:
-        return (
-            f"Показано {shown} из {result['total']}: больше не влезает в окно модели. "
-            "Скажи пользователю об этом и предложи сузить запрос (проект, статус, срок, "
-            "исполнитель) или посчитать через count_only=True. Не вызывай повторно "
-            "то же самое с большим max_results."
-        )
-
-    kept = []
-    result["issues"] = kept
-    for card in issues:
-        kept.append(card)
-        if _size({**result, "truncated": note(len(kept))}) > budget:
-            kept.pop()
-            break
-    if not kept:
+    trimmed = trim_list(result, "issues", budget)
+    if not trimmed["issues"]:
         # Даже одна карточка не влезла (огромные поля) — отдаём её ужатой
         one = fit_budget({**result, "issues": [issues[0]]}, budget)
-        kept.extend(one["issues"])
-    result["truncated"] = note(len(kept))
+        trimmed["issues"] = one["issues"]
+        trimmed["truncated"] = _note(1, result["total"])
+    return trimmed
+
+
+def _note(shown: int, total) -> str:
+    return (
+        f"Показано {shown} из {total}: больше не влезает в окно модели. "
+        "Скажи пользователю об этом и предложи сузить запрос (проект, статус, срок, "
+        "исполнитель) или посчитать через jira_query(count_only=True). Не вызывай "
+        "повторно то же самое с большим числом задач."
+    )
+
+
+def trim_list(result: dict, key: str, budget: int) -> dict:
+    """Оставить в result[key] столько элементов с начала, сколько влезает в budget.
+
+    Общая для jira_query (issues) и jira_search (results). Порядок уже задан
+    источником, поэтому режется хвост, и модели говорится, сколько всего.
+    """
+    items = result.get(key) or []
+    if _size(result) <= budget:
+        return result
+    total = result.get("total", result.get("found", len(items)))
+    kept: list = []
+    result[key] = kept
+    for item in items:
+        kept.append(item)
+        if _size({**result, "truncated": _note(len(kept), total)}) > budget:
+            kept.pop()
+            break
+    result["truncated"] = _note(len(kept), total)
     return result

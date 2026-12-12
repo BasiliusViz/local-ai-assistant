@@ -281,6 +281,18 @@ class QueryTest(unittest.TestCase):
         self.assertEqual(res["issues"][0]["key"], "DEV-0")
         self.assertIn(f"Показано {len(res['issues'])} из 900", res["truncated"])
 
+    def test_search_results_trimmed_too(self):
+        # jira_search (индекс) ужимается тем же trim_list: ключ results, всего — found
+        res = {
+            "found": 25,
+            "results": [{"key": f"DEV-{i}", "summary": "заголовок " * 30} for i in range(25)],
+            "applied_filters": {},
+        }
+        out = jira_live.trim_list(res, "results", 3000)
+        self.assertLessEqual(jira_live._size(out), 3000)
+        self.assertEqual(out["results"][0]["key"], "DEV-0")
+        self.assertIn(f"Показано {len(out['results'])} из 25", out["truncated"])
+
     def test_detailed_capped(self):
         self.client.get.return_value = {"total": 0, "issues": []}
         jira_live.query("", max_results=50, detailed=True)
