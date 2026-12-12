@@ -20,6 +20,8 @@ ENV = {
     "JIRA_URL": "https://jira.local",
     "JIRA_TOKEN": "t",
     "JIRA_PROJECTS": "DEV,SEC",
+    # В контейнере kb это может быть задано в .env — тест не должен от него зависеть
+    "JIRA_LIVE_PROJECTS": "",
     "JIRA_TEAM": "",
     "JIRA_TEAM_GROUP": "",
     "JIRA_JQL": "",
