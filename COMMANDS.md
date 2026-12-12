@@ -1,3 +1,22 @@
+# Jira: все задачи — ссылкой, плотнее и постранично
+
+12.12.2026. Когда задач много, `jira_query` и `jira_search`:
+- отдают их строками `номер | заголовок | статус | исполнитель | дата`
+  (влезает в 3–4 раза больше);
+- дают `jira_link` — весь список в самой Jira (у `jira_query` — тот же JQL,
+  у `jira_search` — `key in (...)` найденных);
+- дают `next_offset` — на «покажи ещё» модель зовёт с `offset`.
+
+```bash
+git pull
+docker compose up -d --build kb dojo
+docker compose exec kb python -m kb.test_jira_live
+```
+
+Ждём `Ran 33 tests ... OK`. В Continue (новый чат): «jira открытые задачи
+CPS03» -> список + ссылка; «покажи ещё» -> следующие. Каждая порция остаётся
+в чате: после 3–4 страниц — новый чат или ссылка.
+
 # jira_search: тоже ужимается
 
 12.12.2026. Ошибка «exceeds context limit» осталась: падал `jira_search`

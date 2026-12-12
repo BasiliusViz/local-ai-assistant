@@ -361,6 +361,7 @@ def jira_search(
     field_value: str | None = None,
     top_k: int = 10,
     response_format: str = "concise",
+    offset: int = 0,
 ) -> dict:
     """ЗАДАЧИ JIRA: кто над чем работает и что в каком статусе.
 
@@ -413,6 +414,8 @@ def jira_search(
             компании. Без field_value вернёт список значений этого поля
         field_value: значение поля field, можно неполное
         top_k: сколько задач вернуть, по умолчанию 10, максимум 25
+        offset: пропустить столько первых задач — для «покажи ещё»: бери
+            next_offset из прошлого ответа. Всего не больше 100
         response_format: "concise" (по умолчанию) — номер, заголовок, статус,
             исполнитель, ссылка. "detailed" — плюс тип, приоритет, автор и
             фрагмент текста, по которому задача нашлась
@@ -437,6 +440,8 @@ def jira_search(
             )
         }
 
+    k = max(1, min(int(top_k or 10), 25))
+    start = max(0, min(int(offset or 0), 99))
     try:
         # Поле без значения — вопрос «какие бывают», а не выборка задач
         if field and not field_value:
@@ -455,13 +460,15 @@ def jira_search(
             project=project,
             status=status,
             issue_key=issue_key,
-            top_k=max(1, min(int(top_k or 10), 25)),
+            top_k=min(start + k, 100),
             epic=epic,
             sprint=sprint,
             field=field,
             field_value=field_value,
         )
-        issues, applied = result.issues, result.applied
+        # Поиск по смыслу без страниц: берём первые start+k и отрезаем начало
+        more = len(result.issues) == min(start + k, 100) and start + k < 100
+        issues, applied = result.issues[start:], result.applied
     except JiraSearchError as e:
         # Не ошибка выполнения, а разъяснение: модель может исправить запрос
         # и позвать снова. Поэтому текст пишем ей, а не в лог
@@ -483,7 +490,10 @@ def jira_search(
     detailed = response_format == "detailed"
     # Ответ ужимается тем же бюджетом, что и у jira_query: иначе вместе с
     # правилами и описаниями инструментов он не влезает в окно Continue
-    return jira_live.trim_list({
+    # Все найденные одной ссылкой в Jira. Место под неё вычитаем из бюджета
+    base = jira_live._base_url([{"url": i.url} for i in issues])
+    link = jira_live.keys_link(base, [i.key for i in issues]) if len(issues) > 1 else ""
+    out = jira_live.trim_list({
         "found": len(issues),
         "results": [i.as_dict(detailed=detailed) for i in issues],
         # Что реально применилось. Молчаливый фильтр — самая частая причина
@@ -497,7 +507,15 @@ def jira_search(
             "(например другой однофамилец) — скажи об этом, а не делай вид, "
             "что нашёл именно запрошенное."
         ),
-    }, "results", jira_live.MAX_CHARS)
+    }, "results", jira_live.MAX_CHARS - 60 - len(link))
+    shown = len(out["results"])
+    if start:
+        out["offset"] = start
+    if more or shown < len(issues):
+        out["next_offset"] = start + shown
+    if link and (out.get("truncated") or out.get("format") or more):
+        out["jira_link"] = link
+    return out
 
 
 @mcp.tool(
@@ -510,6 +528,7 @@ def jira_query(
     count_only: bool = False,
     max_results: int = jira_live.DEFAULT_RESULTS,
     response_format: str = "concise",
+    offset: int = 0,
 ) -> dict:
     """ЖИВАЯ JIRA по JQL: точные выборки, подсчёт, статус прямо сейчас.
 
@@ -561,6 +580,8 @@ def jira_query(
             описанием и последними комментариями. Тогда jql не нужен
         count_only: True — вернуть только число задач под условие
         max_results: сколько задач вернуть, по умолчанию 20, максимум 50
+        offset: с какой задачи начать — для «покажи ещё»: бери next_offset
+            из прошлого ответа. jira_link в ответе — весь список в самой Jira
         response_format: "concise" (по умолчанию) — номер, заголовок, статус,
             исполнитель, приоритет, дата. "detailed" — плюс тип, автор, эпик,
             спринты, версии, метки и начало описания
@@ -584,6 +605,7 @@ def jira_query(
             count_only=count_only,
             max_results=max_results,
             detailed=response_format == "detailed",
+            offset=offset,
         )
     except jira_live.JiraLiveError as e:
         return {"error": str(e)}

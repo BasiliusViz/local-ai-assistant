@@ -27,6 +27,7 @@ import json
 import os
 import re
 import threading
+from urllib.parse import quote
 
 from requests.adapters import HTTPAdapter
 
@@ -372,6 +373,7 @@ def query(
     count_only: bool = False,
     max_results: int = DEFAULT_RESULTS,
     detailed: bool = False,
+    offset: int = 0,
 ) -> dict:
     """Выполнить запрос. Ошибки Jira превращаются в JiraLiveError с подсказкой."""
     if issue_key:
@@ -390,13 +392,14 @@ def query(
     if not _one_at_a_time.acquire(timeout=WAIT):
         raise JiraLiveError("Jira сейчас занята другим запросом — повтори чуть позже.")
     try:
-        return _run(full, issue_key, count_only, max_results, detailed)
+        return _run(full, issue_key, count_only, max_results, detailed, offset)
     finally:
         _one_at_a_time.release()
 
 
 def _run(
-    full: str, issue_key: str | None, count_only: bool, max_results: int, detailed: bool
+    full: str, issue_key: str | None, count_only: bool, max_results: int, detailed: bool,
+    offset: int = 0,
 ) -> dict:
     c = client()
     try:
@@ -413,9 +416,11 @@ def _run(
         limit = max(1, min(int(max_results or DEFAULT_RESULTS), MAX_RESULTS))
         if detailed:
             limit = min(limit, MAX_DETAILED)
+        start = max(0, int(offset or 0))
         data = c.get(
             "/rest/api/2/search",
             jql=full,
+            startAt=start,
             maxResults=limit,
             fields=",".join(fields),
         )
@@ -446,7 +451,18 @@ def _run(
 
     total = int(data.get("total", 0))
     result = {"total": total, "issues": issues, "jql": full}
-    return fit_budget(result, MAX_CHARS)
+    if start:
+        result["offset"] = start
+    # Ссылку и next_offset дописываем после ужатия — место под них оставляем
+    link = jql_link(c.base, full) if not issue_key and total > len(issues) else ""
+    result = fit_budget(result, MAX_CHARS - (len(link) + 60 if link else 0))
+    if not issue_key and total > len(result["issues"]):
+        # Все задачи — в самой Jira по ссылке; следующая порция — с offset
+        result["jira_link"] = link or jql_link(c.base, full)
+        shown = len(result["issues"])
+        if start + shown < total:
+            result["next_offset"] = start + shown
+    return result
 
 
 def _size(obj) -> int:
@@ -503,6 +519,33 @@ def _note(shown: int, total) -> str:
     )
 
 
+def _line(item) -> str:
+    """Задача одной строкой. Пусто — элемент не задача (не ужимаем)."""
+    if not isinstance(item, dict) or not item.get("key"):
+        return ""
+    parts = [item["key"], item.get("summary", ""), item.get("status", ""),
+             item.get("assignee", ""), item.get("updated", "")]
+    return " | ".join(str(p).replace("|", "/") for p in parts)
+
+
+def _base_url(items) -> str:
+    for i in items:
+        url = i.get("url", "") if isinstance(i, dict) else ""
+        if "/browse/" in url:
+            return url.split("/browse/")[0]
+    return ""
+
+
+def jql_link(base: str, jql: str) -> str:
+    """Ссылка на список задач в самой Jira: там все, с фильтрами и выгрузкой."""
+    return f"{base}/issues/?jql={quote(jql, safe='')}" if base else ""
+
+
+def keys_link(base: str, keys: list[str]) -> str:
+    keys = [k for k in keys if ISSUE_KEY.match(k)]
+    return jql_link(base, f"key in ({', '.join(keys)})") if keys else ""
+
+
 def trim_list(result: dict, key: str, budget: int) -> dict:
     """Оставить в result[key] столько элементов с начала, сколько влезает в budget.
 
@@ -513,6 +556,18 @@ def trim_list(result: dict, key: str, budget: int) -> dict:
     if _size(result) <= budget:
         return result
     total = result.get("total", result.get("found", len(items)))
+    # Сначала — плотнее: задача одной строкой вместо объекта на 10 строк.
+    # Влезает в 3–4 раза больше задач, и только если и так много — режем
+    lines = [_line(i) for i in items]
+    if all(lines):
+        base = _base_url(items)
+        items = lines
+        result[key] = lines
+        result["format"] = "строки: номер | заголовок | статус | исполнитель | обновлена"
+        if base:
+            result["issue_url"] = f"{base}/browse/<номер>"
+        if _size(result) <= budget:
+            return result
     kept: list = []
     result[key] = kept
     for item in items:

@@ -278,7 +278,7 @@ class QueryTest(unittest.TestCase):
         self.assertGreater(len(res["issues"]), 0)
         self.assertLess(len(res["issues"]), 50)
         # Порядок Jira сохранён: обрезается хвост
-        self.assertEqual(res["issues"][0]["key"], "DEV-0")
+        self.assertTrue(res["issues"][0].startswith("DEV-0 |"))
         self.assertIn(f"Показано {len(res['issues'])} из 900", res["truncated"])
 
     def test_search_results_trimmed_too(self):
@@ -290,8 +290,42 @@ class QueryTest(unittest.TestCase):
         }
         out = jira_live.trim_list(res, "results", 3000)
         self.assertLessEqual(jira_live._size(out), 3000)
-        self.assertEqual(out["results"][0]["key"], "DEV-0")
+        self.assertTrue(out["results"][0].startswith("DEV-0 |"))
         self.assertIn(f"Показано {len(out['results'])} из 25", out["truncated"])
+
+    def test_compact_lines_before_cutting(self):
+        res = {
+            "found": 25,
+            "results": [{"key": f"DEV-{i}", "summary": "заголовок", "status": "Open",
+                         "assignee": "Иванов", "updated": "2026-12-01",
+                         "url": f"https://jira.local/browse/DEV-{i}", "epic": "DEV-1 «Эпик»"}
+                        for i in range(25)],
+        }
+        budget = jira_live._size(res) - 1
+        out = jira_live.trim_list(res, "results", budget)
+        # Все 25 влезли строками — ничего не отрезано
+        self.assertEqual(len(out["results"]), 25)
+        self.assertNotIn("truncated", out)
+        self.assertEqual(out["results"][0], "DEV-0 | заголовок | Open | Иванов | 2026-12-01")
+        self.assertEqual(out["issue_url"], "https://jira.local/browse/<номер>")
+
+    def test_more_pages_give_link_and_next_offset(self):
+        self.client.get.return_value = {
+            "total": 120, "issues": [raw_issue(f"DEV-{i}") for i in range(20)]
+        }
+        res = jira_live.query("status = Open", offset=40)
+        self.assertEqual(self.client.get.call_args.kwargs["startAt"], 40)
+        self.assertEqual(res["next_offset"], 60)
+        self.assertTrue(res["jira_link"].startswith("https://jira.local/issues/?jql=project%20in"))
+
+    def test_last_page_has_no_next_offset(self):
+        self.client.get.return_value = {"total": 3, "issues": [raw_issue("DEV-1")]}
+        res = jira_live.query("x = 1", offset=2)
+        self.assertNotIn("next_offset", res)
+
+    def test_keys_link_only_real_keys(self):
+        link = jira_live.keys_link("https://j", ["DEV-1", "bad key) OR x"])
+        self.assertEqual(link, "https://j/issues/?jql=key%20in%20%28DEV-1%29")
 
     def test_detailed_capped(self):
         self.client.get.return_value = {"total": 0, "issues": []}
