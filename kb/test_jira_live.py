@@ -316,12 +316,15 @@ class QueryTest(unittest.TestCase):
         res = jira_live.query("status = Open", offset=40)
         self.assertEqual(self.client.get.call_args.kwargs["startAt"], 40)
         self.assertEqual(res["next_offset"], 60)
+        self.assertIn("41–60 из 120", res["next_step"])
+        self.assertIn("Показать ещё 60?", res["next_step"])
         self.assertTrue(res["jira_link"].startswith("https://jira.local/issues/?jql=project%20in"))
 
     def test_last_page_has_no_next_offset(self):
         self.client.get.return_value = {"total": 3, "issues": [raw_issue("DEV-1")]}
         res = jira_live.query("x = 1", offset=2)
         self.assertNotIn("next_offset", res)
+        self.assertNotIn("next_step", res)
 
     def test_keys_link_only_real_keys(self):
         link = jira_live.keys_link("https://j", ["DEV-1", "bad key) OR x"])

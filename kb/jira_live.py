@@ -455,14 +455,36 @@ def _run(
         result["offset"] = start
     # Ссылку и next_offset дописываем после ужатия — место под них оставляем
     link = jql_link(c.base, full) if not issue_key and total > len(issues) else ""
-    result = fit_budget(result, MAX_CHARS - (len(link) + 60 if link else 0))
+    result = fit_budget(result, MAX_CHARS - (len(link) + MORE_RESERVE if link else 0))
     if not issue_key and total > len(result["issues"]):
         # Все задачи — в самой Jira по ссылке; следующая порция — с offset
         result["jira_link"] = link or jql_link(c.base, full)
         shown = len(result["issues"])
         if start + shown < total:
             result["next_offset"] = start + shown
+            result["next_step"] = more_hint(start, shown, total)
     return result
+
+
+# Место в бюджете под jira_link, next_offset и next_step
+MORE_RESERVE = 400
+
+
+def more_hint(start: int, shown: int, total=None) -> str:
+    """Что сказать человеку, когда задач больше, чем показано.
+
+    Модель сама «покажи ещё» не предлагает: видит список и отвечает им.
+    Поэтому прямо пишем, чем закончить ответ и что делать на «да».
+    """
+    first, last = start + 1, start + shown
+    rest = f"ещё {total - last}" if total else "ещё"
+    where = f" из {total}" if total else ""
+    return (
+        f"Показаны задачи {first}–{last}{where}. Выведи их списком, а в "
+        f"конце ответа спроси: «Показать {rest}? Или все сразу — в Jira: "
+        f"<jira_link>». На «да», «ещё», «дальше» — тот же вызов с "
+        f"offset=next_offset."
+    )
 
 
 def _size(obj) -> int:

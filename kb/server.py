@@ -507,12 +507,14 @@ def jira_search(
             "(например другой однофамилец) — скажи об этом, а не делай вид, "
             "что нашёл именно запрошенное."
         ),
-    }, "results", jira_live.MAX_CHARS - 60 - len(link))
+    }, "results", jira_live.MAX_CHARS - jira_live.MORE_RESERVE - len(link))
     shown = len(out["results"])
     if start:
         out["offset"] = start
     if more or shown < len(issues):
         out["next_offset"] = start + shown
+        out["next_step"] = jira_live.more_hint(
+            start, shown, None if more else start + len(issues))
     if link and (out.get("truncated") or out.get("format") or more):
         out["jira_link"] = link
     return out
