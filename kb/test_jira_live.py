@@ -278,7 +278,7 @@ class QueryTest(unittest.TestCase):
         self.assertGreater(len(res["issues"]), 0)
         self.assertLess(len(res["issues"]), 50)
         # Порядок Jira сохранён: обрезается хвост
-        self.assertTrue(res["issues"][0].startswith("DEV-0 |"))
+        self.assertRegex(res["issues"][0], r"^https?://\S+/browse/DEV-0 \| ")
         self.assertIn(f"Показано {len(res['issues'])} из 900", res["truncated"])
 
     def test_search_results_trimmed_too(self):
@@ -306,8 +306,17 @@ class QueryTest(unittest.TestCase):
         # Все 25 влезли строками — ничего не отрезано
         self.assertEqual(len(out["results"]), 25)
         self.assertNotIn("truncated", out)
-        self.assertEqual(out["results"][0], "DEV-0 | заголовок | Open | Иванов | 2026-12-01")
-        self.assertEqual(out["issue_url"], "https://jira.local/browse/<номер>")
+        self.assertEqual(out["results"][0], "https://jira.local/browse/DEV-0 | заголовок")
+
+    def test_compact_list_always_lines(self):
+        res = {"found": 2, "results": [
+            {"key": f"DEV-{i}", "summary": "заголовок", "status": "Open",
+             "url": f"https://jira.local/browse/DEV-{i}"} for i in range(2)]}
+        out = jira_live.trim_list(res, "results", 100000, compact=True)
+        self.assertEqual(out["results"][1], "https://jira.local/browse/DEV-1 | заголовок")
+        one = jira_live.trim_list({"found": 1, "results": [{"key": "DEV-0", "summary": "x"}]},
+                                  "results", 100000, compact=True)
+        self.assertIsInstance(one["results"][0], dict)
 
     def test_more_pages_give_link_and_next_offset(self):
         self.client.get.return_value = {

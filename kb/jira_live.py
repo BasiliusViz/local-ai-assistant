@@ -455,7 +455,8 @@ def _run(
         result["offset"] = start
     # Ссылку и next_offset дописываем после ужатия — место под них оставляем
     link = jql_link(c.base, full) if not issue_key and total > len(issues) else ""
-    result = fit_budget(result, MAX_CHARS - (len(link) + MORE_RESERVE if link else 0))
+    result = fit_budget(result, MAX_CHARS - (len(link) + MORE_RESERVE if link else 0),
+                        compact=not issue_key and not detailed)
     if not issue_key and total > len(result["issues"]):
         # Все задачи — в самой Jira по ссылке; следующая порция — с offset
         result["jira_link"] = link or jql_link(c.base, full)
@@ -491,7 +492,7 @@ def _size(obj) -> int:
     return len(json.dumps(obj, ensure_ascii=False))
 
 
-def fit_budget(result: dict, budget: int) -> dict:
+def fit_budget(result: dict, budget: int, compact: bool = False) -> dict:
     """Ужать ответ до budget символов JSON, чтобы он влез в окно модели.
 
     Список задач — обрезается хвост (порядок уже задан ORDER BY), одна
@@ -499,6 +500,10 @@ def fit_budget(result: dict, budget: int) -> dict:
     Модели говорим, что обрезано и как сузить запрос.
     """
     issues = result["issues"]
+    # Список — всегда строками «ссылка | название»: подробности человек
+    # спросит отдельно, а окно модели не резиновое
+    if compact and len(issues) > 1:
+        return trim_list(result, "issues", budget, compact=True)
     if _size(result) <= budget:
         return result
 
@@ -545,8 +550,7 @@ def _line(item) -> str:
     """Задача одной строкой. Пусто — элемент не задача (не ужимаем)."""
     if not isinstance(item, dict) or not item.get("key"):
         return ""
-    parts = [item["key"], item.get("summary", ""), item.get("status", ""),
-             item.get("assignee", ""), item.get("updated", "")]
+    parts = [item.get("url") or item["key"], item.get("summary", "")]
     return " | ".join(str(p).replace("|", "/") for p in parts)
 
 
@@ -568,26 +572,28 @@ def keys_link(base: str, keys: list[str]) -> str:
     return jql_link(base, f"key in ({', '.join(keys)})") if keys else ""
 
 
-def trim_list(result: dict, key: str, budget: int) -> dict:
+def trim_list(result: dict, key: str, budget: int, compact: bool = False) -> dict:
     """Оставить в result[key] столько элементов с начала, сколько влезает в budget.
 
     Общая для jira_query (issues) и jira_search (results). Порядок уже задан
     источником, поэтому режется хвост, и модели говорится, сколько всего.
+    compact — строками всегда, даже если объекты влезают.
     """
     items = result.get(key) or []
-    if _size(result) <= budget:
+    compact = compact and len(items) > 1
+    if not compact and _size(result) <= budget:
         return result
     total = result.get("total", result.get("found", len(items)))
     # Сначала — плотнее: задача одной строкой вместо объекта на 10 строк.
-    # Влезает в 3–4 раза больше задач, и только если и так много — режем
+    # Влезает в разы больше задач, и только если и так много — режем
     lines = [_line(i) for i in items]
     if all(lines):
-        base = _base_url(items)
         items = lines
         result[key] = lines
-        result["format"] = "строки: номер | заголовок | статус | исполнитель | обновлена"
-        if base:
-            result["issue_url"] = f"{base}/browse/<номер>"
+        result["format"] = (
+            "строки: ссылка | название. Выведи их так же, статус и исполнителя "
+            "не додумывай; подробности задачи — jira_query с issue_key"
+        )
         if _size(result) <= budget:
             return result
     kept: list = []

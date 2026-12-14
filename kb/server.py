@@ -416,8 +416,8 @@ def jira_search(
         top_k: сколько задач вернуть, по умолчанию 10, максимум 25
         offset: пропустить столько первых задач — для «покажи ещё»: бери
             next_offset из прошлого ответа. Всего не больше 100
-        response_format: "concise" (по умолчанию) — номер, заголовок, статус,
-            исполнитель, ссылка. "detailed" — плюс тип, приоритет, автор и
+        response_format: "concise" (по умолчанию) — список строками «ссылка |
+            название». "detailed" — плюс тип, приоритет, автор и
             фрагмент текста, по которому задача нашлась
 
     Returns:
@@ -507,7 +507,8 @@ def jira_search(
             "(например другой однофамилец) — скажи об этом, а не делай вид, "
             "что нашёл именно запрошенное."
         ),
-    }, "results", jira_live.MAX_CHARS - jira_live.MORE_RESERVE - len(link))
+    }, "results", jira_live.MAX_CHARS - jira_live.MORE_RESERVE - len(link),
+        compact=not detailed)
     shown = len(out["results"])
     if start:
         out["offset"] = start
@@ -584,8 +585,8 @@ def jira_query(
         max_results: сколько задач вернуть, по умолчанию 10, максимум 50
         offset: с какой задачи начать — для «покажи ещё»: бери next_offset
             из прошлого ответа. jira_link в ответе — весь список в самой Jira
-        response_format: "concise" (по умолчанию) — номер, заголовок, статус,
-            исполнитель, приоритет, дата. "detailed" — плюс тип, автор, эпик,
+        response_format: "concise" (по умолчанию) — список строками «ссылка |
+            название», одна задача — карточкой. "detailed" — плюс тип, автор, эпик,
             спринты, версии, метки и начало описания
 
     Returns:
