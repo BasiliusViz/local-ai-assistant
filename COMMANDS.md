@@ -1,3 +1,21 @@
+# Jira: ответы ещё вдвое короче
+
+14.12.2026. Снова «exceeds context limit». Урезано: бюджет ответа
+`JIRA_LIVE_MAX_CHARS` 12000 -> 6000 символов, `jira_query` по умолчанию 10
+задач (было 20), подробных карточек — до 5 (было 10), описание — 500 символов,
+`jira_search` — 5 задач (было 10).
+
+```bash
+grep JIRA_LIVE_MAX_CHARS .env    # если там 12000 — удалить строку или 6000
+git pull
+docker compose up -d --build kb dojo
+docker compose exec kb python -m kb.test_jira_live
+```
+
+Ждём `Ran 33 tests ... OK`. Проверять в НОВОМ чате Continue: старый чат
+уже забит прошлыми ответами. Всё равно падает — `JIRA_LIVE_MAX_CHARS=4000`
+в `.env` и `docker compose up -d kb`.
+
 # Jira: все задачи — ссылкой, плотнее и постранично
 
 12.12.2026. Когда задач много, `jira_query` и `jira_search`:

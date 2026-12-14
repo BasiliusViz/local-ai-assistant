@@ -359,7 +359,7 @@ def jira_search(
     sprint: str | None = None,
     field: str | None = None,
     field_value: str | None = None,
-    top_k: int = 10,
+    top_k: int = 5,
     response_format: str = "concise",
     offset: int = 0,
 ) -> dict:
@@ -579,7 +579,7 @@ def jira_query(
         issue_key: номер одной задачи ("DEVSEC-412"): полная карточка с
             описанием и последними комментариями. Тогда jql не нужен
         count_only: True — вернуть только число задач под условие
-        max_results: сколько задач вернуть, по умолчанию 20, максимум 50
+        max_results: сколько задач вернуть, по умолчанию 10, максимум 50
         offset: с какой задачи начать — для «покажи ещё»: бери next_offset
             из прошлого ответа. jira_link в ответе — весь список в самой Jira
         response_format: "concise" (по умолчанию) — номер, заголовок, статус,
