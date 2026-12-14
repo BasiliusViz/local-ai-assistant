@@ -232,6 +232,8 @@ class QueryTest(unittest.TestCase):
     def test_max_results_capped(self):
         self.client.get.return_value = {"total": 0, "issues": []}
         jira_live.query("", max_results=500)
+        self.assertEqual(self.client.get.call_args.kwargs["maxResults"], 10)
+        jira_live.query("issuetype = Epic", max_results=500)
         self.assertEqual(self.client.get.call_args.kwargs["maxResults"], 50)
 
     def test_count_only_without_order(self):
@@ -276,7 +278,7 @@ class QueryTest(unittest.TestCase):
             res = jira_live.query("x = 1", max_results=50)
         self.assertLessEqual(jira_live._size(res), 3000)
         self.assertGreater(len(res["issues"]), 0)
-        self.assertLess(len(res["issues"]), 50)
+        self.assertLessEqual(len(res["issues"]), 10)
         # Порядок Jira сохранён: обрезается хвост
         self.assertRegex(res["issues"][0], r"^https?://\S+/browse/DEV-0 \| ")
         self.assertIn(f"Показано {len(res['issues'])} из 900", res["truncated"])

@@ -36,7 +36,12 @@ from jira import sync as jira_sync
 # JQL модели длиннее этого — почти наверняка мусор. И URL не резиновый:
 # запрос уходит GET'ом, а у Tomcat перед Jira предел на длину строки
 MAX_JQL = 1000
-MAX_RESULTS = 50
+# Порция задач для человека: модель охотно просит 50 и вываливает всё
+# разом, а нужно — часть и «показать ещё?». Больше — только списку эпиков:
+# по нему модель сама выбирает эпик по смыслу, он ей нужен целиком
+MAX_RESULTS = 10
+MAX_EPICS = 50
+EPIC_JQL = re.compile(r"issuetype\s*(=|in)\s*\(?\s*\"?epic", re.I)
 DEFAULT_RESULTS = 10
 # Подробная карточка в разы тяжелее краткой: больше 5 за раз не отдаём
 MAX_DETAILED = 5
@@ -413,7 +418,8 @@ def _run(
         fields = LIST_FIELDS + [f for f in extra if f]
         if issue_key:
             fields.append("comment")
-        limit = max(1, min(int(max_results or DEFAULT_RESULTS), MAX_RESULTS))
+        cap = MAX_EPICS if EPIC_JQL.search(full) else MAX_RESULTS
+        limit = max(1, min(int(max_results or DEFAULT_RESULTS), cap))
         if detailed:
             limit = min(limit, MAX_DETAILED)
         start = max(0, int(offset or 0))
