@@ -1,0 +1,66 @@
+// Конфиг OpenCode для первой проверки: модель на vLLM (через шлюз) + наши MCP.
+// Агентов и скиллов здесь пока нет — это второй этап (guides/PLAN-AGENTS-CONFIG.md).
+//
+// Куда класть (глобальный конфиг пользователя):
+//   Windows:      %USERPROFILE%\.config\opencode\opencode.jsonc
+//   Linux/macOS:  ~/.config/opencode/opencode.jsonc
+// Заменить: АДРЕС-ШЛЮЗА, ИМЯ-МОДЕЛИ, АДРЕС-СЕРВЕРА, окно в limit.context.
+// Ключ — в переменной окружения LOCALAI_LLM_KEY, не в файле.
+//
+// Имена ключей сверены по документации OpenCode «по памяти» — до раздачи
+// сверить с версией, которую кладём в Nexus (`opencode --version`).
+{
+  "$schema": "https://opencode.ai/config.json",
+
+  // Закрытый контур: ничего не публиковать по ссылке и не обновляться самим.
+  "share": "disabled",
+  "autoupdate": false,
+
+  "provider": {
+    "localai": {
+      // Пакет провайдера OpenCode ставит из npm при первом запуске:
+      // в контуре нужен npm-прокси Nexus (registry в .npmrc) — проверить.
+      "npm": "@ai-sdk/openai-compatible",
+      "name": "LOCAL-AI",
+      "options": {
+        "baseURL": "http://АДРЕС-ШЛЮЗА/v1",
+        // Шлюз с Bearer: хватает apiKey. Шлюз с x-api-key: нужен headers
+        // (apiKey тогда тоже уйдёт как Bearer — шлюзу это не мешает).
+        "apiKey": "{env:LOCALAI_LLM_KEY}",
+        "headers": { "x-api-key": "{env:LOCALAI_LLM_KEY}" }
+      },
+      "models": {
+        "ИМЯ-МОДЕЛИ": {
+          "name": "Основная модель (vLLM)",
+          "tool_call": true,
+          // context = max_model_len из `python check_vllm.py`, не больше.
+          // Больше — OpenCode переполнит запрос и получит ошибку от vLLM.
+          "limit": { "context": 32768, "output": 4096 }
+        }
+      }
+    }
+  },
+
+  "model": "localai/ИМЯ-МОДЕЛИ",
+  // small_model — заголовки сессий и прочая мелочь. Без него OpenCode
+  // может пойти к другому провайдеру (наружу).
+  "small_model": "localai/ИМЯ-МОДЕЛИ",
+  // Только наш провайдер, остальные (облачные) не показывать.
+  "enabled_providers": ["localai"],
+
+  // На первом этапе — осторожно: правка файлов и команды — с вопросом,
+  // интернет — нет.
+  "permission": {
+    "edit": "ask",
+    "bash": "ask",
+    "webfetch": "deny"
+  },
+
+  "mcp": {
+    "kb":         { "type": "remote", "url": "http://АДРЕС-СЕРВЕРА:8010/mcp", "enabled": true },
+    "code-graph": { "type": "remote", "url": "http://АДРЕС-СЕРВЕРА:8011/mcp", "enabled": true },
+    "cb-graph":   { "type": "remote", "url": "http://АДРЕС-СЕРВЕРА:8013/mcp", "enabled": true },
+    // Только для AppSec:
+    "dojo":       { "type": "remote", "url": "http://АДРЕС-СЕРВЕРА:8012/mcp", "enabled": false }
+  }
+}

@@ -1,3 +1,17 @@
+# OpenCode + vLLM: есть ли всё нужное (этап 1)
+
+17.12.2026. Перед подключением OpenCode проверяем vLLM за шлюзом. Что
+попросить у тех, кто его поднимает, и чек-лист OpenCode — `guides/OPENCODE-START.md`.
+В `.env`: `VLLM_URL`, `VLLM_API_KEY`, `VLLM_AUTH_HEADER`, `VLLM_AUTH_PREFIX`.
+
+```bash
+git pull
+python3 check_vllm.py
+python3 check_vllm.py --long 24000 --parallel 8
+```
+
+Ждём в итоге `OpenCode: всё есть` и `Агенты: всё есть`. Вывод прислать целиком.
+
 # Jira: ответы ещё вдвое короче
 
 14.12.2026. Снова «exceeds context limit». Урезано: бюджет ответа
