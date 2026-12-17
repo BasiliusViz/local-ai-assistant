@@ -1,16 +1,67 @@
-# OpenCode + vLLM: есть ли всё нужное (этап 1)
+# Этап 1: модели — основная, решений, эмбеддер (OpenCode + vLLM)
 
-17.12.2026. Перед подключением OpenCode проверяем vLLM за шлюзом. Что
-попросить у тех, кто его поднимает, и чек-лист OpenCode — `guides/OPENCODE-START.md`.
+17.12.2026. Проверяем всё, на чём стоят агенты. Что попросить у владельцев
+vLLM, чек-лист OpenCode и итоговая таблица — `guides/OPENCODE-START.md`.
 В `.env`: `VLLM_URL`, `VLLM_API_KEY`, `VLLM_AUTH_HEADER`, `VLLM_AUTH_PREFIX`.
+Вывод каждого шага прислать целиком.
+
+## Шаг 1. Основная модель + маршрут на ней
 
 ```bash
 git pull
 python3 check_vllm.py
-python3 check_vllm.py --long 24000 --parallel 8
+python3 check_vllm.py --long 24000 --parallel 8 --no-route
 ```
 
-Ждём в итоге `OpenCode: всё есть` и `Агенты: всё есть`. Вывод прислать целиком.
+Ждём `OpenCode: всё есть` и `Агенты: всё есть`. Строка «основная модель:
+маршрут, 20 вопросов» — точность запасного пути модели решений.
+
+## Шаг 2. Эмбеддер в индексе — тот же, что в Ollama (без vLLM)
+
+На сервере (Qdrant на `localhost:6333`). Сначала текущий Ollama против
+векторов в Qdrant — подтверждает, что сверка сама по себе честная:
+
+```bash
+python3 check_vllm.py --skip-main --embed-url ollama --embed-model bge-m3 --compare-index 5
+```
+
+Адрес, ключ и `OLLAMA_API` (native/openai) берутся из `.env`. Ждём `Эмбеддер: всё есть`, косинус мин > 0.99 по каждому
+источнику (`knowledge/<source>`, `code`).
+
+## Шаг 3. Эмбеддер на vLLM (когда поднимут bge-m3)
+
+```bash
+python3 check_vllm.py --skip-main --embed-url http://АДРЕС/v1 --embed-model bge-m3 \
+  --compare-embed --compare-index 5
+```
+
+Все строки `индекс …: кандидат` OK — переезд без переиндексации. FAIL —
+эмбеддер остаётся на Ollama.
+
+## Шаг 4. `kb` через `/v1` (OpenAI-совместимое API)
+
+```bash
+grep OLLAMA_API .env              # native -> поменять на openai
+sed -i 's/^OLLAMA_API=native/OLLAMA_API=openai/' .env
+docker compose up -d kb dojo      # пересоздать с новой переменной
+python3 selftest.py
+```
+
+Ждём живой поиск без ошибок. Падает — вернуть `OLLAMA_API=native` и
+`docker compose up -d kb dojo`.
+
+## Шаг 5. Модель решений (когда поднимут)
+
+JEV-27B-VL (`/v1/decide`) или Clef-flash (`/v1/systemone`):
+
+```bash
+python3 check_vllm.py --skip-main --decision-api decide --decision-url http://АДРЕС/v1
+python3 check_vllm.py --skip-main --decision-api systemone --decision-url http://АДРЕС/v1 \
+  --decision-model Cloudflare/clef-flash
+```
+
+Ждём «формат ответа» OK и точность маршрута не хуже, чем у основной модели в
+шаге 1, уверенных ошибок (p ≥ 0.8) — не больше одной.
 
 # Jira: ответы ещё вдвое короче
 
