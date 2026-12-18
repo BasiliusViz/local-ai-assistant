@@ -391,6 +391,29 @@ def test_field_sent_but_rejected_stops_loop(env):
     assert "com.example:insight" in res and '{"id": "5"}' in res and "сделай новый черновик" not in res
 
 
+def test_issue_picker_field():
+    """ScriptRunner single-issue-picker (schema issuelinks): значение — ключ задачи."""
+    meta_ = {"name": "Проект", "allowed": [], "required": True, "default": False,
+             "schema": {"type": "issuelinks", "custom": "com.onresolve.jira.groovy.groovyrunner:single-issue-picker-cf"}}
+    assert c.extra_value(meta_, "cps09-123") == "CPS09-123"
+    with pytest.raises(c.CreateError, match="ключ задачи"):
+        c.extra_value(meta_, "AppSec")
+    assert c.sample_value(meta_, "CPS09-7") == ("CPS09-7", "CPS09-7")
+    assert c.sample_value(meta_, {"key": "CPS09-7", "id": "1"})[0] == "CPS09-7"
+    assert c.sample_value(meta_, "AppSec") is None
+
+
+def test_issue_picker_asked_by_key(env):
+    team = meta("customfield_11801", "Проект", required=True,
+                schema={"type": "issuelinks", "custom": "com.onresolve.jira.groovy.groovyrunner:single-issue-picker-cf"})
+    fake = FakeJira(form=FORM + [team])
+    tools = m.Tools(lambda: fake)
+    out = tools.creator.draft(**FULL)
+    assert "Форма требует поле «Проект»" in out and "КЛЮЧ задачи" in out
+    out = tools.creator.draft(**FULL, extra="customfield_11801=devsec-9")
+    assert tools.creator.drafts[draft_id(out)]["fields"]["customfield_11801"] == "DEVSEC-9"
+
+
 def test_jira_400_keeps_field_errors(monkeypatch):
     import io
     import urllib.error

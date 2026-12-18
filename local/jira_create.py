@@ -1027,8 +1027,11 @@ class Creator:
         for fid, meta in form.items():
             if meta["required"] and not meta["default"] and fid not in fields and fid not in handled:
                 variants = ", ".join(one_line(a.get("name") or a.get("value"), 30) for a in meta["allowed"][:10])
+                link = (meta["schema"].get("items") or meta["schema"].get("type")) == "issuelinks"
                 missing.append(f"Форма требует поле «{one_line(meta['name'], 40)}»"
                                + (f" (варианты: {variants})" if variants else "")
+                               + (" — это ссылка на задачу, значение — КЛЮЧ задачи (например "
+                                  f"{p}-123), не название" if link else "")
                                + f". Спроси значение и передай в extra: «{fid}=значение» (по id: имена полей бывают одинаковые).")
 
         if missing:
@@ -1262,6 +1265,16 @@ def as_text(v):
     return None
 
 
+def issue_key(v):
+    """Ключ задачи из значения поля-ссылки: «ABC-1», {"key": "ABC-1"} или текст с ключом; иначе None."""
+    if isinstance(v, dict):
+        v = v.get("key")
+    if not isinstance(v, str):
+        return None
+    k = v.strip().upper()
+    return k if KEY_RE.match(k) else None
+
+
 def sample_value(meta, raw):
     """Значение поля образца -> (значение для создания, показ) или None, если перенести нельзя.
     Варианты списка — по id и только из тех, что форма принимает; даты и сложные поля не переносятся."""
@@ -1269,6 +1282,12 @@ def sample_value(meta, raw):
     typ = schema.get("type")
     item = schema.get("items") if typ == "array" else typ
     ok_ids = {str(a.get("id")) for a in meta["allowed"]}
+    if item == "issuelinks":  # выбор задачи (ScriptRunner issue picker): пишется ключом задачи
+        vals = raw if isinstance(raw, list) else [raw]
+        keys = [issue_key(v) for v in vals]
+        if not keys or any(k is None for k in keys):
+            return None
+        return (keys if typ == "array" else keys[0]), one_line(", ".join(keys), 80)
     if item == "string":  # текстовое поле (бывает у дополнений: читается как вариант, пишется строкой —
         # иначе Jira: «Operation value must be a string»)
         vals = raw if typ == "array" and isinstance(raw, list) else [raw]
@@ -1311,6 +1330,12 @@ def extra_value(meta, raw):
     item = schema.get("items") if typ == "array" else typ
 
     def one(v):
+        if item == "issuelinks":  # выбор задачи: только ключ, название Jira не примет («is required»)
+            key = issue_key(v)
+            if key is None:
+                raise CreateError(f"«{one_line(meta['name'], 40)}» — ссылка на задачу: нужен ключ задачи "
+                                  f"(например CPS09-123), а не «{one_line(v, 40)}»")
+            return key
         if item == "string":  # текстовое поле: строкой, вариант из списка — его текстом
             low = v.strip().lower()
             hit = next((a for a in meta["allowed"] if low in (str(a.get("value", "")).lower(),
