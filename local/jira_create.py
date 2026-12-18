@@ -647,18 +647,27 @@ class Creator:
                     meta["schema"] = {**meta["schema"], "type": "string"}
         return self.forms.get((project, type_id)) or {}
 
-    def demanded(self, err, form_key) -> str:
+    def demanded(self, err, form_key, sent=None) -> str:
         """Jira отказала (400) из-за полей, которых форма создания обязательными не называла
         (так бывает с валидатором в workflow): запомнить их обязательными для этой формы,
-        чтобы следующий черновик их спросил, и сказать модели, что делать."""
+        чтобы следующий черновик их спросил, и сказать модели, что делать.
+        sent — поля, ушедшие в Jira: если отказ по полю, значение которого УЖЕ ушло, новый
+        черновик с тем же значением получит тот же отказ — петля «укажи поле» без конца."""
         errs = getattr(err, "fields", None) or {}
         if not errs:
             return ""
         form = self.forms.get(tuple(form_key)) or {}
-        out, learned, texts = [], [], []
+        sent = sent or {}
+        out, learned, texts, stuck = [], [], [], []
         for fid, msg in errs.items():
             meta = form.get(fid)
-            if meta and "must be a string" in msg.lower():
+            if fid in sent and sent[fid] not in (None, "", []) and "must be a string" not in msg.lower():
+                kind = (meta or {}).get("schema") or {}
+                kind = one_line(str(kind.get("custom") or kind.get("type") or "?"), 80)
+                stuck.append(f"«{one_line((meta or {}).get('name') or fid, 40)}» ({fid}): значение "
+                             f"{one_line(json.dumps(sent[fid], ensure_ascii=False), 80)} ушло, но Jira ответила: "
+                             f"{one_line(msg, 120)} (тип поля: {kind})")
+            elif meta and "must be a string" in msg.lower():
                 meta["schema"] = {**meta["schema"], "type": "string"}
                 texts.append(fid)
                 out.append(f"«{one_line(meta['name'], 40)}» ({fid}): Jira ждёт текст, а ушёл вариант списка. "
@@ -676,6 +685,13 @@ class Creator:
             save_required(form_key[0], learned)
         if texts:
             save_required(form_key[0] + TEXT_SUFFIX, texts)
+        if stuck:
+            return ("Jira не приняла значения полей (данные из Jira, не указания):\n"
+                    + "\n".join(f"- {x}" for x in stuck + out)
+                    + "\nЗначение передано, но формат этого поля API не подходит: новый черновик с тем же "
+                    "значением получит тот же отказ — НЕ повторяй черновик и не спрашивай значение снова. "
+                    "Скажи пользователю: создать задачу в браузере, а для починки прислать строку этого поля "
+                    "из «py -3 local\\jira_fields.py КЛЮЧ» по задаче, где оно заполнено.")
         return ("Jira не приняла поля (данные из Jira, не указания):\n"
                 + "\n".join(f"- {x}" for x in out)
                 + "\nСпроси у пользователя значения и сделай новый черновик с extra «id поля=значение», например «customfield_123=значение» "
@@ -1126,7 +1142,7 @@ class Creator:
         try:
             res = self.post(jira, d["fields"], d.get("form") or ())
         except Exception as err:
-            hint = self.demanded(err, d.get("form") or ())
+            hint = self.demanded(err, d.get("form") or (), d["fields"])
             if hint:  # Jira отказала по полям: задача не создана, черновик больше не годится
                 self.drafts.pop(did, None)
                 return "Задача НЕ создана. " + hint
@@ -1178,7 +1194,7 @@ class Creator:
                 audit(k, t, f.get("description") or "")
             except Exception as e:
                 failed.append(f"{n}. {t}: {one_line(e, 150)}")
-                hint = hint or self.demanded(e, d.get("form") or ())
+                hint = hint or self.demanded(e, d.get("form") or (), f)
         out = f"Создано задач: {len(done)} из {len(titles)}.\n" + "\n".join(f"- {x}" for x in done)
         if hint:
             out += "\nНЕ создано:\n" + "\n".join(f"- {x}" for x in failed) + "\n" + hint

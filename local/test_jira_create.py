@@ -370,6 +370,27 @@ def test_field_demanded_by_jira_is_asked_next_time(env):
     assert "DEVSEC-50" in tools.creator.create(draft_id(out), "DEVSEC", "Ротация секретов")
 
 
+def test_field_sent_but_rejected_stops_loop(env):
+    """Значение поля ушло, а Jira всё равно «is required» (формат не тот): не гонять по кругу
+    «новый черновик с extra» — сказать, что повтор не поможет, и назвать тип поля."""
+    team = meta("customfield_11801", "Project", allowed=[{"id": "5", "value": "AppSec"}],
+                schema={"type": "option", "custom": "com.example:insight"})
+    fake = FakeJira(form=FORM + [team])
+    tools = m.Tools(lambda: fake)
+    did = draft_id(tools.creator.draft(**FULL, extra="customfield_11801=AppSec"))
+    orig = fake.request
+
+    def bad(method, path, body=None, **params):
+        if method == "POST":
+            raise m.JiraError("Jira ответила 400", {"customfield_11801": "Project is required."})
+        return orig(method, path, body, **params)
+
+    fake.request = bad
+    res = tools.creator.create(did, "DEVSEC", "Ротация секретов")
+    assert res.startswith("Задача НЕ создана") and "НЕ повторяй черновик" in res
+    assert "com.example:insight" in res and '{"id": "5"}' in res and "сделай новый черновик" not in res
+
+
 def test_jira_400_keeps_field_errors(monkeypatch):
     import io
     import urllib.error

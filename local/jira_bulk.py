@@ -208,7 +208,7 @@ class Bulk:
                 self.audit(k, "new-subtask", f"{f['summary']}\n{f.get('description') or ''}")
             except Exception as e:
                 failed.append(f"{n}. {f['summary']}: {one_line(e, 150)}")
-                hint = hint or self.creator.demanded(e, d.get("form") or ())
+                hint = hint or self.creator.demanded(e, d.get("form") or (), f)
         out = f"Подзадачи к {d['issue']}: создано {len(done)} из {len(d['fields'])}.\n"
         out += "\n".join(f"- {x}" for x in done)
         if failed:
