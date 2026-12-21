@@ -2,20 +2,20 @@
 """Есть ли в vLLM (за шлюзом) всё, что нужно OpenCode и агентам: основная
 модель, модель решений и эмбеддер — одним прогоном.
 
-    python check_vllm.py                     # основная модель + маршрут на ней (guided + logprobs)
-    python check_vllm.py --long 24000        # + длинный запрос (~24 тыс. токенов) и кеш префикса
-    python check_vllm.py --parallel 8        # + 8 одновременных запросов
-    python check_vllm.py --decision-api decide --decision-url http://jev:8000/v1
+    python vllm/check_vllm.py                     # основная модель + маршрут на ней (guided + logprobs)
+    python vllm/check_vllm.py --long 24000        # + длинный запрос (~24 тыс. токенов) и кеш префикса
+    python vllm/check_vllm.py --parallel 8        # + 8 одновременных запросов
+    python vllm/check_vllm.py --decision-api decide --decision-url http://jev:8000/v1
                                              # + модель решений (JEV-27B-VL, /v1/decide)
-    python check_vllm.py --embed-model bge-m3 --compare-embed --compare-index 5
+    python vllm/check_vllm.py --embed-model bge-m3 --compare-embed --compare-index 5
                                              # + эмбеддер: сверка с Ollama и с векторами в Qdrant
-    python check_vllm.py --skip-main ...     # только модель решений / эмбеддер
+    python vllm/check_vllm.py --skip-main ...     # только модель решений / эмбеддер
 
 Только стандартная библиотека: запускается и на сервере, и у пользователя
 (Windows/Linux). Ничего не меняет, но модель генерирует: короткие ответы,
 а с --long / --parallel — заметная нагрузка на GPU на десятки секунд.
 
-Настройки — переменные окружения или .env рядом со скриптом:
+Настройки — переменные окружения или .env (рядом со скриптом либо в корне репозитория):
     VLLM_URL           адрес до /v1 включительно или без него
     VLLM_API_KEY       ключ шлюза (на экран не выводится)
     VLLM_AUTH_HEADER   заголовок ключа, по умолчанию Authorization
@@ -71,7 +71,10 @@ def report(group, status, name, detail=""):
 
 
 def load_env():
-    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), ".env")
+    here = os.path.dirname(os.path.abspath(__file__))
+    path = os.path.join(here, ".env")
+    if not os.path.exists(path):  # обычное место — .env в корне репозитория
+        path = os.path.join(os.path.dirname(here), ".env")
     env = {}
     if os.path.exists(path):
         with open(path, encoding="utf-8") as f:

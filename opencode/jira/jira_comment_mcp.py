@@ -1,4 +1,4 @@
-"""MCP-сервер для Continue: комментарии в задачи Jira Server/DC.
+"""MCP-сервер для OpenCode: комментарии в задачи Jira Server/DC.
 
 Запускается НА МАШИНЕ ПОЛЬЗОВАТЕЛЯ (stdio), с ЕГО личным токеном: автором
 комментария в Jira будет он сам, а сервер LOCAL-AI остаётся только на чтение.
@@ -9,9 +9,9 @@
      возвращает его для показа пользователю. В Jira ничего не пишет.
   2. jira_comment_send(draft_id)   — отправляет РОВНО тот текст, что был
      показан. Черновик одноразовый: повторный вызов ничего не отправит.
-  В Continue на jira_comment_send ставится политика «Ask first».
+  В OpenCode на jira_comment_send ставится permission «ask».
 
-Переменные (задаются в блоке env конфига Continue):
+Переменные (задаются в блоке jira.env или environment конфига OpenCode):
     JIRA_URL              https://jira.company.local
     JIRA_TOKEN            личный Personal Access Token
     JIRA_USER/PASSWORD    только для Jira без PAT (Basic auth)
@@ -23,15 +23,15 @@
     JIRA_CA               корневой сертификат компании, если Python не
                           доверяет сертификату Jira
 
-Проверка без Continue:
-    python local/jira_comment_mcp.py --check DEVSEC-123          только чтение
-    python local/jira_comment_mcp.py --try DEVSEC-123 "текст"    черновик -> «да» -> комментарий
-    python local/jira_comment_mcp.py --my                         мои открытые задачи
-    python local/jira_comment_mcp.py --analyze DEVSEC-123         пачка для анализа (или номер)
-    python local/jira_comment_mcp.py --epics                      эпики команды
-    python local/jira_comment_mcp.py --create                     задача: вопросы -> черновик -> «да»
-    python local/jira_comment_mcp.py --edit DEVSEC-123            правка: «поле: значение» -> черновик -> «да»
-Подзадачи и комментарий во много задач — jira_bulk.py (только через Continue).
+Проверка без OpenCode:
+    python opencode/jira/jira_comment_mcp.py --check DEVSEC-123          только чтение
+    python opencode/jira/jira_comment_mcp.py --try DEVSEC-123 "текст"    черновик -> «да» -> комментарий
+    python opencode/jira/jira_comment_mcp.py --my                         мои открытые задачи
+    python opencode/jira/jira_comment_mcp.py --analyze DEVSEC-123         пачка для анализа (или номер)
+    python opencode/jira/jira_comment_mcp.py --epics                      эпики команды
+    python opencode/jira/jira_comment_mcp.py --create                     задача: вопросы -> черновик -> «да»
+    python opencode/jira/jira_comment_mcp.py --edit DEVSEC-123            правка: «поле: значение» -> черновик -> «да»
+Подзадачи и комментарий во много задач — jira_bulk.py (только через OpenCode).
 Правка задачи и смена статуса — jira_edit.py.
 
 Мои задачи и анализ (jira_my_issues, jira_analyze) — в jira_tasks.py, там же
@@ -120,8 +120,8 @@ ENV_FILE = Path(__file__).with_name("jira.env")  # в .gitignore: токен н�
 
 
 def load_env_file(path=None):
-    """Ручной запуск без PowerShell: JIRA_URL=..., JIRA_TOKEN=... из local/jira.env.
-    Переменные окружения (env конфига Continue) главнее файла.
+    """Ручной запуск без PowerShell: JIRA_URL=..., JIRA_TOKEN=... из opencode/jira/jira.env.
+    Переменные окружения (jira.env или environment конфига OpenCode) главнее файла.
     JIRA_ENV_FILE — другой путь (тесты так отключают настоящий файл)."""
     path = path or os.getenv("JIRA_ENV_FILE") or ENV_FILE
     try:
@@ -142,8 +142,8 @@ def env_jira() -> Jira:
     user = os.getenv("JIRA_USER", "").strip()
     if not url or not (token or user):
         raise JiraError(
-            "не заданы JIRA_URL и JIRA_TOKEN: в env конфига Continue или в local/jira.env "
-            "(образец — local/jira.env.example)"
+            "не заданы JIRA_URL и JIRA_TOKEN: в opencode/jira/jira.env или в environment конфига OpenCode "
+            "(образец — opencode/jira/jira.env.example)"
         )
     return Jira(url, token, user, os.getenv("JIRA_PASSWORD", ""), os.getenv("JIRA_CA", ""))
 
@@ -244,7 +244,7 @@ class Tools:
         )
 
     def send(self, draft_id: str, key: str, text: str) -> str:
-        # Ключ и текст — в аргументах, чтобы окно «Ask first» в Continue
+        # Ключ и текст — в аргументах, чтобы запрос разрешения в OpenCode
         # показало человеку, ЧТО и КУДА уйдёт, а не только номер черновика.
         # Уходит только то, что совпало с черновиком
         draft_id = (draft_id or "").strip()
@@ -441,7 +441,7 @@ def check(key):
 
 
 def try_comment(key, text, answer=input, tools=None):
-    """Весь путь без Continue и модели: черновик -> «да» в консоли -> комментарий.
+    """Весь путь без OpenCode и модели: черновик -> «да» в консоли -> комментарий.
     Те же проверки, что у инструментов: другого способа писать в Jira нет."""
     tools = tools or Tools()
     try:
@@ -458,7 +458,7 @@ def try_comment(key, text, answer=input, tools=None):
 
 
 def read_only(mode, issue=""):
-    """--my и --analyze: то же, что получит модель, без Continue. Только чтение.
+    """--my и --analyze: то же, что получит модель, без OpenCode. Только чтение.
     --analyze N берёт номер из списка, поэтому сначала читает список."""
     tools = Tools()
     try:
@@ -482,7 +482,7 @@ CREATE_ANSWERS = {
 
 
 def try_create(answer=input, tools=None):
-    """Создание задачи без Continue и модели: вопросы в консоли -> черновик -> «да».
+    """Создание задачи без OpenCode и модели: вопросы в консоли -> черновик -> «да».
     Ответы — как модели: «эпик: 2», «версия: 1», «поле: Компонент=api»."""
     tools = tools or Tools()
     args = {"summary": answer("Название: ").strip(), "description": answer("Описание: ").strip()}
@@ -525,7 +525,7 @@ EDIT_ANSWERS = {
 
 
 def try_edit(key, answer=input, tools=None):
-    """Правка задачи без Continue и модели: «поле: значение» -> черновик «было -> стало» -> «да».
+    """Правка задачи без OpenCode и модели: «поле: значение» -> черновик «было -> стало» -> «да».
     Те же проверки, что у инструментов (JIRA_WRITE_PROJECTS, сверка перед записью)."""
     tools = tools or Tools()
     args: dict = {}

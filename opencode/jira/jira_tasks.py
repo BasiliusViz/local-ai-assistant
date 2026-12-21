@@ -9,7 +9,7 @@
 два MCP сразу (локальный и kb) она путает. jira_analyze отдаёт одну пачку не
 длиннее ANALYZE_BUDGET символов и шаблон разбора, который модель заполняет.
 
-Переменные (env конфига Continue, рядом с JIRA_URL/JIRA_TOKEN):
+Переменные (jira.env или environment конфига OpenCode, рядом с JIRA_URL/JIRA_TOKEN):
     KB_URL            http://сервер:8010/mcp — без него анализ идёт без
                       документации и кода
     KB_CA             корневой сертификат, если KB_URL по https
@@ -29,7 +29,7 @@ MY_JQL = "assignee = currentUser() AND statusCategory != Done ORDER BY updated D
 MY_LIMIT = 15
 KEY_RE = re.compile(r"^[A-Z][A-Z0-9_]+-\d+$")
 EPIC_NAMES = ("epic link", "ссылка на эпик", "эпик")
-KB_TIMEOUT = 30  # два поиска подряд не должны упереться в таймаут Continue
+KB_TIMEOUT = 30  # два поиска подряд не должны упереться в таймаут OpenCode
 
 DEFAULT_BUDGET = 10000
 TASK_CAP = 3000      # задача целиком: поля, описание, комментарии

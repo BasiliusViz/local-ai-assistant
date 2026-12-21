@@ -1,5 +1,5 @@
 """Похожие открытые задачи перед созданием — на фейковой Jira и фейковом kb:
-python -m pytest local -q -p no:anyio"""
+python -m pytest opencode/jira -q -p no:anyio"""
 
 import sys
 from pathlib import Path

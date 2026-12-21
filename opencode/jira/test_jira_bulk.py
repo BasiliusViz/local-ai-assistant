@@ -1,5 +1,5 @@
 """Тесты jira_bulk (подзадачи, комментарий во много задач) на фейковой Jira:
-python -m pytest local -q -p no:anyio"""
+python -m pytest opencode/jira -q -p no:anyio"""
 
 import json
 import sys

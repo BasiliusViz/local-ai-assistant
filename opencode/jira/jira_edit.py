@@ -100,7 +100,7 @@ class Editor:
         allowed = allowed_projects()
         if not allowed:
             raise CreateError("для правки задач задайте JIRA_WRITE_PROJECTS (ключи проектов через запятую "
-                              "или * — любой проект, куда пускает токен) в env конфига Continue")
+                              "или * — любой проект, куда пускает токен) в jira.env")
         if not project_ok(project, allowed):
             raise CreateError(f"в проект {project} писать не разрешено (JIRA_WRITE_PROJECTS: "
                               f"{', '.join(sorted(allowed))})")

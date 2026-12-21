@@ -1,4 +1,4 @@
-"""Тесты jira_tasks на фейковых Jira и kb: python -m pytest local -q -p no:anyio
+"""Тесты jira_tasks на фейковых Jira и kb: python -m pytest opencode/jira -q -p no:anyio
 
 kb — настоящий HTTP-сервер на localhost, чтобы проверить сам клиент MCP
 (JSON и SSE), а не только сборку пачки.
@@ -270,7 +270,7 @@ def test_stdio_analyze_tools():
     ]
     stdin = "\n".join(json.dumps(r) for r in reqs) + "\n"
     env = {k: v for k, v in os.environ.items() if not k.startswith(("JIRA_", "KB_"))}
-    env["JIRA_ENV_FILE"] = "нет-такого-файла.env"  # не брать настоящий local/jira.env
+    env["JIRA_ENV_FILE"] = "нет-такого-файла.env"  # не брать настоящий opencode/jira/jira.env
     res = subprocess.run([sys.executable, str(Path(m.__file__))], input=stdin.encode(),
                          capture_output=True, timeout=20, env=env)
     lines = [json.loads(x) for x in res.stdout.decode("utf-8").splitlines()]

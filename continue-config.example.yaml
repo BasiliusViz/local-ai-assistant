@@ -105,7 +105,7 @@ mcpServers:
   # - name: jira-comments
   #   type: stdio
   #   command: py
-  #   args: ["-3", "C:/путь/LOCAL-AI/local/jira_comment_mcp.py"]
+  #   args: ["-3", "C:/путь/LOCAL-AI/opencode/jira/jira_comment_mcp.py"]
   #   env:
   #     JIRA_URL: https://jira.company.local
   #     JIRA_TOKEN: ЛИЧНЫЙ-ТОКЕН

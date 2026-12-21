@@ -1,4 +1,4 @@
-"""Тесты jira_comment_mcp на фейковой Jira: python -m pytest local -q"""
+"""Тесты jira_comment_mcp на фейковой Jira: python -m pytest opencode/jira -q"""
 
 import json
 import subprocess
@@ -96,7 +96,7 @@ def test_md_to_wiki():
 
 
 def test_stdio_protocol():
-    """Сервер отвечает по stdio так, как ждёт Continue: initialize, список, ошибка без env."""
+    """Сервер отвечает по stdio так, как ждёт OpenCode: initialize, список, ошибка без env."""
     reqs = [
         {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2025-03-26"}},
         {"jsonrpc": "2.0", "method": "notifications/initialized"},
@@ -106,7 +106,7 @@ def test_stdio_protocol():
     ]
     stdin = "\n".join(json.dumps(r, ensure_ascii=False) for r in reqs) + "\n"
     env = {k: v for k, v in __import__("os").environ.items() if not k.startswith(("JIRA_", "KB_"))}
-    env["JIRA_ENV_FILE"] = "нет-такого-файла.env"  # не брать настоящий local/jira.env
+    env["JIRA_ENV_FILE"] = "нет-такого-файла.env"  # не брать настоящий opencode/jira/jira.env
     res = subprocess.run(
         [sys.executable, str(Path(m.__file__))], input=stdin.encode("utf-8"),
         capture_output=True, timeout=20, env=env,

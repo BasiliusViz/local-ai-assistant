@@ -1,12 +1,12 @@
-# План: похожие задачи перед созданием (local/)
+# План: похожие задачи перед созданием (opencode/jira/)
 
 04.12.2026. Записка-передача. Код — после согласия пользователя.
-Основа: `local/jira_create.py` (создание), `local/jira_bulk.py` (подзадачи),
-коммит a61d014, 60 тестов (`.venv/Scripts/python.exe -m pytest local -q -p no:anyio`).
+Основа: `opencode/jira/jira_create.py` (создание), `opencode/jira/jira_bulk.py` (подзадачи),
+коммит a61d014, 60 тестов (`.venv/Scripts/python.exe -m pytest opencode/jira -q -p no:anyio`).
 
 ## Что сделать
 
-1. `similar(jira, project, summary, exclude=())` в `local/jira_create.py`:
+1. `similar(jira, project, summary, exclude=())` в `opencode/jira/jira_create.py`:
    - живой JQL токеном пользователя: `project = X AND statusCategory != Done
      AND text ~ "слова" ORDER BY updated DESC`, maxResults=5, fields
      summary,status. Слова — из названия: 3–6 значимых (от 4 букв, без
@@ -26,7 +26,7 @@
    ломает черновик, блок в обоих черновиках, слияние с фейковым kb.
 4. Правило Continue (`continue-rules.yaml` + копии в
    `continue-config.example.yaml`, `continue-rules.v2.yaml`): «есть похожие
-   — сначала спроси, не дубль ли». `local/README.md`, блок в начало
+   — сначала спроси, не дубль ли». `opencode/jira/README.md`, блок в начало
    `COMMANDS.md`, одно ревью `reviewer`. Коммит — по «да» пользователя.
 
 ## Где искать (решение 04.12.2026)

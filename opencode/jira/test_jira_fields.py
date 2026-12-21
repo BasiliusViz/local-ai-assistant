@@ -56,7 +56,7 @@ def test_bad_args(capsys):
 
 
 def test_env_file(tmp_path, monkeypatch):
-    """local/jira.env: значения подхватываются, переменные окружения главнее."""
+    """opencode/jira/jira.env: значения подхватываются, переменные окружения главнее."""
     p = tmp_path / "jira.env"
     p.write_text('﻿# коммент\nJIRA_URL="https://jira.test"\nJIRA_TOKEN=abc\nKB_URL=\n', encoding="utf-8")
     monkeypatch.setenv("JIRA_URL", "")  # пустое = не задано; monkeypatch вернёт как было

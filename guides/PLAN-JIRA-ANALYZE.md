@@ -4,11 +4,11 @@
 
 ## Что уже работает
 
-`local/jira_comment_mcp.py` — MCP по stdio на машине пользователя, с его
+`opencode/jira/jira_comment_mcp.py` — MCP по stdio на машине пользователя, с его
 личным токеном. Проверено на живой Jira и в Continue:
 `jira_comment_draft` -> «да» -> `jira_comment_send` (сверяет key и text с
 черновиком, «Ask first»). Режимы `--check` и `--try` для проверки без
-Continue. Тесты: `python -m pytest local -q` (pytest стоит в `.venv`).
+Continue. Тесты: `python -m pytest opencode/jira -q` (pytest стоит в `.venv`).
 
 ## Что хотим
 
@@ -34,7 +34,7 @@ Continue. Тесты: `python -m pytest local -q` (pytest стоит в `.venv`)
 два MCP сразу (локальный и `kb`) маленькая модель путает. Поэтому **один
 вызов** собирает всё сам и с бюджетом:
 
-- В `local/jira_comment_mcp.py` (или соседний `local/jira_tasks_mcp.py`):
+- В `opencode/jira/jira_comment_mcp.py` (или соседний `opencode/jira/jira_tasks_mcp.py`):
   - `jira_my_issues` — `assignee = currentUser() AND statusCategory != Done
     ORDER BY updated DESC`, до 15 строк «N. KEY — название (статус)».
     Номер N запоминается, чтобы «анализ 2» работал без ключа.

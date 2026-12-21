@@ -2,7 +2,7 @@
 MCP (jira_comment_mcp.py). Токеном пользователя, только стандартная библиотека.
 
 Обе записи — в два шага, как у комментариев: черновик (в Jira не пишет) ->
-показ -> «да» -> отправка РОВНО показанного (Ask first в Continue).
+показ -> «да» -> отправка РОВНО показанного (permission ask в OpenCode).
 
   jira_split_draft -> jira_split_create
       подзадачи (Sub-task) к задаче; одно «да» создаёт все, по одной, с отчётом.
@@ -53,7 +53,7 @@ def need_allowed() -> set:
     if not allowed:
         raise CreateError("для подзадач и комментария во много задач задайте JIRA_WRITE_PROJECTS "
                           "(ключи проектов через запятую или * — любой проект, куда пускает токен) "
-                          "в env конфига Continue")
+                          "в jira.env")
     return allowed
 
 

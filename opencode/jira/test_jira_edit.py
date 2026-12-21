@@ -1,5 +1,5 @@
 """Тесты jira_edit (правка задачи и смена статуса) на фейковой Jira:
-python -m pytest local -q -p no:anyio"""
+python -m pytest opencode/jira -q -p no:anyio"""
 
 import copy
 import json

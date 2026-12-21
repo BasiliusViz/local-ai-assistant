@@ -2,7 +2,9 @@
 
 Ассистент для разработчиков, DevOps и DevSecOps: отвечает по внутренней базе
 знаний (Confluence, Jira, DefectDojo, код) и ничего не отправляет наружу.
-Клиент — Continue в VS Code, модель — Ollama на отдельной машине.
+Клиент — **OpenCode** (с 22.12.2026; Continue пока не используем, его файлы и
+правила ниже — на случай возврата), модель — на отдельной машине за шлюзом.
+Сейчас в работе только OpenCode + Jira с личным токеном, без сервера: `opencode/`.
 
 Репозиторий: https://github.com/BasiliusViz/local-ai-assistant (приватный),
 ветка `main`. Прод — **Linux-сервер**. Windows-развёртывание сервера больше не
@@ -107,12 +109,15 @@ code/        образ code-graph и cb-graph: Graphify + jenkins_graph.py (ш�
              mcp_prefix.py (прежняя прослойка, не запускается)
 tools/       dojo_release_notes.py — release notes одним файлом, только stdlib, для
              запуска у пользователя без сервера и модели (тест сверяет с kb/release_notes)
-local/       ставится у ПОЛЬЗОВАТЕЛЯ, с его токеном (единственная запись в стеке, сервер
+opencode/    РАБОЧАЯ ПАПКА: только OpenCode и Jira без сервера; README, COMMANDS.md,
+             opencode.example.jsonc
+opencode/jira/  ставится у ПОЛЬЗОВАТЕЛЯ, с его токеном (единственная запись в стеке, сервер
              её не делает; всё через черновик -> «да»): jira_comment_mcp.py — MCP по stdio
              (комментарии), jira_tasks.py (мои задачи, анализ), jira_create.py (создание,
              по образцу, похожие), jira_bulk.py (подзадачи, комментарий во много задач).
              README там, планы — guides/PLAN-JIRA-*.md
 testdocs/, corpus/   стенд замеров качества поиска (не прод)
+vllm/        переезд на vLLM: check_vllm.py, планы, свой COMMANDS.md
 guides/      DEPLOY (развёртывание), USER-GUIDE (для пользователей), HAND-TEST
              (ручная проверка), OASIS-TEST, HANDOFF, HISTORY, presentation/
 win_old/     бывший Windows-стенд сервера, не поддерживается
@@ -181,14 +186,15 @@ Obsidian — только тесты, `guides/PLAN-CB-GRAPH.md`).
 
 ## Следующий шаг
 
-Jira из Continue (`local/`, 07.12.2026): на тестовой Jira проверены мои задачи,
+Jira из Continue (`opencode/jira/`, 07.12.2026): на тестовой Jira проверены мои задачи,
 комментарии, подзадачи, `JIRA_WRITE_PROJECTS: "*"`, задачи по образцу
 (`jira_issue_like`: модель пропускала необязательный `like` у `jira_issue_draft`;
 свои поля проекта вроде SpToHCoefficient копируются). Не проверены: поправки
 к образцу и эпик родителя в подзадачах (`guides/PLAN-JIRA-LIKE.md`), создание
 задачи, похожие задачи, комментарий во много задач, анализ задачи (с машины
 пользователя не видны порты сервера 8010–8013 — сеть/VPN, сервер исправен).
-Шаги — в начале `COMMANDS.md`.
+Из OpenCode — проверено на заглушках (1.18.16), на живой Jira нет: шаги в
+`opencode/COMMANDS.md`.
 
 Релиз CB18.5: описания репозиториев от модели — `guides/PLAN-CB-SUMMARY.md`.
 

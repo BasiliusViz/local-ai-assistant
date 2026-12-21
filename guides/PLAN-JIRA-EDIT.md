@@ -1,20 +1,20 @@
-# План: редактирование существующей задачи (local/)
+# План: редактирование существующей задачи (opencode/jira/)
 
 07.12.2026. Записка-передача для новой сессии. Код — после согласия пользователя.
 
 ## Что уже есть
 
-`local/jira_comment_mcp.py` (MCP по stdio, токен пользователя) подключает
+`opencode/jira/jira_comment_mcp.py` (MCP по stdio, токен пользователя) подключает
 `jira_create.py` (создание, образец) и `jira_bulk.py` (подзадачи, комментарий
 во много задач) через TOOL_DEFS и `call`. Всё пишущее — по схеме
 «черновик -> «да» -> запись», повтор черновика не проходит, журнал
-`JIRA_AUDIT_LOG`. Тесты на фейковой Jira: `python -m pytest local -q -p no:anyio`.
+`JIRA_AUDIT_LOG`. Тесты на фейковой Jira: `python -m pytest opencode/jira -q -p no:anyio`.
 Изменять существующую задачу сейчас нельзя ничем.
 
 ## Инструменты: `jira_issue_edit_draft` -> «да» -> `jira_issue_edit`
 
-- Файл: новый `local/jira_edit.py` (класс `Editor`, TOOL_DEFS, `call`),
-  подключение в `jira_comment_mcp.py`; тесты `local/test_jira_edit.py`.
+- Файл: новый `opencode/jira/jira_edit.py` (класс `Editor`, TOOL_DEFS, `call`),
+  подключение в `jira_comment_mcp.py`; тесты `opencode/jira/test_jira_edit.py`.
 - Вход: `key` (ключ или номер из `jira_my_issues`) и что поменять:
   summary, description, assignee («я»/логин/«нет»), priority, version, sprint
   (номер из `jira_sprints`/«нет»), epic (номер из `jira_team_epics`/«нет»),
@@ -41,7 +41,7 @@
 - `continue-rules.yaml` + `continue-config.example.yaml`: «поменяй в DEVSEC-1
   исполнителя / добавь в описание / перенеси в спринт 2» -> `jira_issue_edit_draft`;
   `jira_issue_edit` — только после «да». Проверить YAML на разбор.
-- Ask first на `jira_issue_edit`: `local/README.md`, `guides/JIRA-CONTINUE.md`,
+- Ask first на `jira_issue_edit`: `opencode/jira/README.md`, `guides/JIRA-CONTINUE.md`,
   пересобрать `guides/confluence/`:
   `python guides/confluence/md2wiki.py guides/JIRA-CONTINUE.md guides/confluence`.
 - `COMMANDS.md`: шаг проверки на тестовой Jira; `--edit KEY` для проверки без Continue.

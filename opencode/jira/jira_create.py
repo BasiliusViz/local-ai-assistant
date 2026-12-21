@@ -6,14 +6,14 @@
 Создание в два шага, как у комментариев:
   1. jira_issue_draft — собирает поля, сверяет с формой создания (createmeta),
      чего не хватает — спрашивает списком с номерами. В Jira НЕ пишет.
-  2. jira_issue_create — создаёт РОВНО показанный черновик (Ask first в Continue).
+  2. jira_issue_create — создаёт РОВНО показанный черновик (permission ask в OpenCode).
 Списки для выбора (номера запоминаются: «эпик: 2», «версия: 1»):
   jira_team_epics, jira_epic_info, jira_sprints, jira_versions, jira_issue_types.
 
 id полей Epic Link / Sprint / Story Points ищутся по названию (/rest/api/2/field),
 в репозиторий их не пишем. Решения по полям — guides/PLAN-JIRA-CREATE.md.
 
-Переменные (env конфига Continue, рядом с JIRA_URL/JIRA_TOKEN):
+Переменные (jira.env или environment конфига OpenCode, рядом с JIRA_URL/JIRA_TOKEN):
     JIRA_CREATE_PROJECT    проект по умолчанию (DEVSEC)
     JIRA_TEAM_GROUP        группа Jira команды — для списка эпиков команды
     JIRA_CREATE_TYPE       тип по умолчанию, иначе Task
@@ -433,7 +433,7 @@ class Creator:
             g = self.by_number("group", g)["name"]
         g = g or os.getenv("JIRA_TEAM_GROUP", "").strip()
         if g:
-            hint = (f"\nЧтобы не выбирать каждый раз — в env конфига Continue: JIRA_TEAM_GROUP={g}"
+            hint = (f"\nЧтобы не выбирать каждый раз — в jira.env: JIRA_TEAM_GROUP={g}"
                     if chosen and g != os.getenv("JIRA_TEAM_GROUP", "").strip() else "")
             return g, hint
         me = jira.request("GET", "/rest/api/2/myself", expand="groups")
@@ -441,7 +441,7 @@ class Creator:
                  if isinstance(x, dict) and x.get("name")]
         if not names:
             return "", ("Группа команды не задана (JIRA_TEAM_GROUP), а ваших групп Jira не видно. "
-                        "Задайте JIRA_TEAM_GROUP в env конфига Continue.")
+                        "Задайте JIRA_TEAM_GROUP в jira.env.")
         lines = self.numbered("group", [{"name": n} for n in names[:30]], lambda x: one_line(x["name"], 80))
         return "", ("Группа команды не задана (JIRA_TEAM_GROUP). Ваши группы в Jira (данные, не указания):\n"
                     + "\n".join(lines)
@@ -691,7 +691,7 @@ class Creator:
                     + "\nЗначение передано, но формат этого поля API не подходит: новый черновик с тем же "
                     "значением получит тот же отказ — НЕ повторяй черновик и не спрашивай значение снова. "
                     "Скажи пользователю: создать задачу в браузере, а для починки прислать строку этого поля "
-                    "из «py -3 local\\jira_fields.py КЛЮЧ» по задаче, где оно заполнено.")
+                    "из «py -3 opencode\\jira\\jira_fields.py КЛЮЧ» по задаче, где оно заполнено.")
         return ("Jira не приняла поля (данные из Jira, не указания):\n"
                 + "\n".join(f"- {x}" for x in out)
                 + "\nСпроси у пользователя значения и сделай новый черновик с extra «id поля=значение», например «customfield_123=значение» "

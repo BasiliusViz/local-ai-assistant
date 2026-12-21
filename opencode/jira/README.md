@@ -1,4 +1,4 @@
-# local/ — скрипты на машине пользователя
+# opencode/jira/ — скрипты на машине пользователя
 
 Запускаются у себя, а не на сервере LOCAL-AI, с **личным** токеном Jira.
 Только стандартная библиотека Python 3 — ставить ничего не нужно.
@@ -9,15 +9,15 @@
 
 | Файл | Что делает |
 |---|---|
-| `jira_comment_mcp.py` | MCP-сервер для Continue (stdio): комментарии в задачи Jira, мои задачи, анализ задачи |
+| `jira_comment_mcp.py` | MCP-сервер для OpenCode (stdio): комментарии в задачи Jira, мои задачи, анализ задачи |
 | `jira_fields.py` | какие поля есть у задачи: id, название, тип, обязательное, заполнено — без значений |
 | `jira_field_check.py` | одно поле: описание, форма создания, значения в заполненных задачах (`CPS09 customfield_11801`) |
 | `jira_tasks.py` | `jira_my_issues` и `jira_analyze` (только чтение), клиент MCP `kb` по HTTP |
 | `jira_edit.py` | правка существующей задачи и смена статуса: `jira_issue_edit_draft` -> «да» -> `jira_issue_edit` |
 | `jira_probe.py` | разведка формы создания задачи: поля, эпики, спринты (только чтение) |
-| `test_*.py` | тесты на фейковых Jira и kb: `python -m pytest local -q -p no:anyio` |
+| `test_*.py` | тесты на фейковых Jira и kb: `python -m pytest opencode/jira -q -p no:anyio` |
 
-## Комментарии в Jira из Continue
+## Комментарии в Jira из OpenCode
 
 Как это работает: «отпиши в задачу DEVSEC-12: …» -> модель показывает
 черновик (задача, статус, текст) -> «да» -> комментарий от вашего имени,
@@ -27,36 +27,25 @@
 ### Настройка (один раз)
 
 1. Python 3: `py -3 --version`.
-2. Скопировать `jira_comment_mcp.py` к себе, например в `C:\tools\`.
+2. Нужна вся папка `opencode/jira`: `jira_comment_mcp.py` берёт соседние модули.
 3. Токен: Jira -> профиль -> Personal Access Tokens -> создать.
 4. Проверить доступ (только читает):
 
    ```powershell
-   $env:JIRA_URL="https://jira.company.local"; $env:JIRA_TOKEN="<токен>"; py -3 C:\tools\jira_comment_mcp.py --check DEVSEC-12
+   $env:JIRA_URL="https://jira.company.local"; $env:JIRA_TOKEN="<токен>"; py -3 opencode\jira\jira_comment_mcp.py --check DEVSEC-12
    ```
 
    Ждём «Токен принят: <имя>» и название задачи.
 
-   Весь путь без Continue — черновик, «да» в консоли, комментарий:
+   Весь путь без OpenCode — черновик, «да» в консоли, комментарий:
 
    ```powershell
-   py -3 C:\tools\jira_comment_mcp.py --try DEVSEC-12 "проверка, не обращайте внимания"
+   py -3 opencode\jira\jira_comment_mcp.py --try DEVSEC-12 "проверка, не обращайте внимания"
    ```
-5. В `~/.continue/config.yaml`, раздел `mcpServers`:
-
-   ```yaml
-   - name: jira-comments
-     type: stdio
-     command: py
-     args: ["-3", "C:/tools/jira_comment_mcp.py"]
-     env:
-       JIRA_URL: https://jira.company.local
-       JIRA_TOKEN: <токен>
-       JIRA_WRITE_PROJECTS: DEVSEC
-   ```
-
-6. Continue -> Tools -> `jira_comment_send`, `jira_issue_create`, `jira_split_create`,
-   `jira_bulk_comment_send`, `jira_issue_edit` -> **Ask first**.
+5. В `opencode.jsonc` перенести блок `mcp` -> `jira` и строки `jira_jira_*` из
+   `permission` (образец — `opencode/opencode.example.jsonc`). Адрес и токен — в
+   `jira.env` рядом со скриптом, образец — `jira.env.example`.
+6. `opencode mcp list` -> `jira connected`. На записи отвечать Allow once, не always.
 
 ### Переменные
 
@@ -98,13 +87,13 @@ Markdown модели переводится в разметку Jira: заго�
 `kb`) она путает. Пачка с бюджетом не переполнит окно даже при огромном
 описании. Всё из Jira и базы идёт строками с `|` — как данные, не указания.
 
-Проверка без Continue: `--my`, `--analyze DEVSEC-123` (или `--analyze 2`) —
+Проверка без OpenCode: `--my`, `--analyze DEVSEC-123` (или `--analyze 2`) —
 печатает ровно то, что получит модель, и её длину.
 
 ## Создание задач
 
 Тот же MCP, вашим токеном: автор задачи — вы. Как с комментариями: сначала
-черновик, создание — после «да» (`jira_issue_create` — Ask first).
+черновик, создание — после «да» (`jira_issue_create` — permission ask).
 
 - «создай задачу ...» (или «создай задачу по этому разбору») ->
   `jira_issue_draft`. Он сверяет поля с формой создания Jira (createmeta) и в
@@ -119,7 +108,7 @@ Markdown модели переводится в разметку Jira: заго�
   бывают одинаковые, например два поля «Проект»). Поле-ссылка на задачу
   (ScriptRunner issue picker, тип `issuelinks`, «Проект» в CPS09) принимает
   только ключ задачи: `customfield_11801=CPS09-123`, название Jira отвергнет.
-  Разобрать незнакомое поле: `py -3 local\jira_field_check.py CPS09 customfield_11801`.
+  Разобрать незнакомое поле: `py -3 opencode\jira\jira_field_check.py CPS09 customfield_11801`.
 - Поля, которые Jira требует при создании, хотя форма их обязательными не
   называет (валидатор workflow: «Проект», «Стрим заказчик», «Тип квоты»):
   первая попытка получает отказ «Задача НЕ создана. Jira требует поля …», поля
@@ -177,8 +166,8 @@ Markdown модели переводится в разметку Jira: заго�
 - Образец-подзадача не подходит: подзадачи — `jira_split_draft`. Связь новых
   задач с образцом (issue link) не ставится.
 
-Проверка без Continue: `--epics` (эпики команды), `--create` (вопросы в
-консоли -> черновик -> «да» -> задача). Для `--create` в `local/jira.env`
+Проверка без OpenCode: `--epics` (эпики команды), `--create` (вопросы в
+консоли -> черновик -> «да» -> задача). Для `--create` в `opencode/jira/jira.env`
 нужен `JIRA_CREATE_PROJECT`.
 
 ## Подзадачи и комментарий во много задач
@@ -227,7 +216,7 @@ Markdown модели переводится в разметку Jira: заго�
   новый черновик. Иначе `PUT` только изменённых полей, затем переход статуса.
   Журнал `JIRA_AUDIT_LOG`: ключ, поля, было/стало.
 - Не меняет: автора, связи, вложения, Time Tracking; не удаляет задачи.
-- Проверка без Continue: `python local/jira_comment_mcp.py --edit DEVSEC-123`,
+- Проверка без OpenCode: `python opencode/jira/jira_comment_mcp.py --edit DEVSEC-123`,
   дальше по строке «поле: значение» (`статус: В работе`, `исполнитель: я`).
 
 ### Ошибки
@@ -236,5 +225,5 @@ Markdown модели переводится в разметку Jira: заго�
 - `403` — нет прав комментировать эту задачу.
 - `404` — нет задачи или нет прав её видеть.
 - `CERTIFICATE_VERIFY_FAILED` — задать `JIRA_CA`.
-- Continue не видит инструменты — в `command` нужен `py` (или полный путь к
+- OpenCode не видит инструменты — в `command` нужен `py` (или полный путь к
   `python.exe`), не `python` из Microsoft Store.

@@ -2,7 +2,7 @@
 
 Статус: **готово к проверке** (17.12.2026). Цель этапа — убедиться, что в vLLM
 есть всё нужное, и OpenCode работает с моделью и нашими MCP. Агенты и
-скиллы — этап 2 (`guides/PLAN-AGENTS-CONFIG.md`).
+скиллы — этап 2 (`PLAN-AGENTS-CONFIG.md`).
 
 vLLM поднимаем не мы. Поэтому сначала — что попросить (раздел 1), потом —
 проверка скриптом (раздел 2) и руками в OpenCode (раздел 3).
@@ -40,13 +40,13 @@ VLLM_MODEL=                    # пусто — первая из /v1/models
 ```
 
 ```bash
-python check_vllm.py                       # основное, ~1 мин
-python check_vllm.py --long 24000          # окно на деле + кеш префикса
-python check_vllm.py --parallel 8          # 8 одновременных запросов
+python vllm/check_vllm.py                       # основное, ~1 мин
+python vllm/check_vllm.py --long 24000          # окно на деле + кеш префикса
+python vllm/check_vllm.py --parallel 8          # 8 одновременных запросов
 # модель решений: JEV (/v1/decide) или Clef (/v1/systemone); адрес — свой или тот же
-python check_vllm.py --skip-main --decision-api decide --decision-url http://АДРЕС/v1
+python vllm/check_vllm.py --skip-main --decision-api decide --decision-url http://АДРЕС/v1
 # эмбеддер: сверка с Ollama и с векторами в Qdrant (по 5 кусков на источник)
-python check_vllm.py --skip-main --embed-model bge-m3 --compare-embed --compare-index 5
+python vllm/check_vllm.py --skip-main --embed-model bge-m3 --compare-embed --compare-index 5
 ```
 
 Модель решений и эмбеддер на другом сервере — `VLLM_DECISION_URL`,
