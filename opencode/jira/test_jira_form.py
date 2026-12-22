@@ -208,3 +208,47 @@ def test_issue_picker_named_project(env, monkeypatch, tmp_path):
     out = run(tools, "jira_issue_draft", summary="а", description="б", extra="Проект=devsec-2")
     run(tools, "jira_issue_create", draft_id=draft_id(out), project="DEVSEC", summary="а")
     assert posts(fake)[0]["customfield_11801"] == "DEVSEC-2"
+
+
+def test_issue_picker_filter_from_refusal(env, monkeypatch, tmp_path):
+    """Jira: «does not fit filter query» -> фильтр запомнен, варианты — из него, можно назвать словами."""
+    monkeypatch.setenv("JIRA_REQUIRED_FILE", str(tmp_path / "req.json"))
+    fid, jql = "customfield_11801", "project = proj and type = Project and status != Done"
+    pick = meta(fid, "Проект", True, schema={"type": "any", "custom": "x:single-issue-picker-cf"})
+    reg = [("PROJ-7", "Платформа CPS"), ("PROJ-8", "Сеть CPS")]
+
+    class Reg(LikeJira):
+        def request(self, method, path, body=None, **params):
+            if method == "POST" and body["fields"][fid] == "DEVSEC-2":
+                raise m.JiraError("400", {fid: f"Issue DEVSEC-2 does not fit filter query: {jql}"})
+            q = params.get("jql", "")
+            if path == "/rest/api/2/search" and params.get("fields") == fid:
+                return {"issues": [{"fields": {fid: "DEVSEC-2"}}, {"fields": {fid: "PROJ-8"}}]}
+            if path == "/rest/api/2/search" and f"({jql})" in q:
+                hit = [r for r in reg if ("key in" not in q or r[0] in q)
+                       and ("summary ~" not in q or q.split('"')[1].split()[0] in r[1])]
+                return {"issues": [{"key": k, "fields": {"summary": s}} for k, s in hit]}
+            return super().request(method, path, body, **params)
+
+    fake = Reg(form=OPTIONAL_VERSION + [pick])
+    tools = m.Tools(lambda: fake)
+    args = dict(summary="а", description="б", epic="нет", story_points="нет", version="нет")
+    out = run(tools, "jira_issue_draft", extra="Проект=DEVSEC-2", **args)
+    out = run(tools, "jira_issue_create", draft_id=draft_id(out), project="DEVSEC", summary="а")
+    assert "НЕ создана" in out and jql in out and "в браузере" not in out
+    assert [o["label"] for o in asked(out)[0]["options"]] == ["PROJ-8", "PROJ-7"]  # бывшее в ходу — сверху
+    assert c.load_filter("DEVSEC", fid) == jql
+
+    out = run(tools, "jira_issue_fields", fields=["Только обязательные"], summary="а", description="б")
+    assert [o["label"] for o in asked(out)[-1]["options"]] == ["PROJ-8", "PROJ-7"]
+    out = run(tools, "jira_issue_draft", extra="Проект=CPS", **args)
+    assert out.startswith("ЧЕРНОВИК НЕ СОБРАН") and "подходят: PROJ-7" in out and "PROJ-8" in out
+    out = run(tools, "jira_issue_draft", extra="Проект=Платформа", **args)
+    run(tools, "jira_issue_create", draft_id=draft_id(out), project="DEVSEC", summary="а")
+    assert posts(fake)[-1][fid] == "PROJ-7"
+
+
+def test_refused_filter():
+    assert c.refused_filter("x does not fit filter query: 'project = A order by key'.") == "project = A"
+    assert c.refused_filter("x does not fit filter query: project = A AND type = \"B C\"") == 'project = A AND type = "B C"'
+    assert c.refused_filter("No issue with the key: CPS09") == ""

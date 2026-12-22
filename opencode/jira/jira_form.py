@@ -99,7 +99,7 @@ def choices(creator, jira, project, fid, meta, special, title) -> tuple:
         except Exception:
             found = []
         return ([{"label": k, "description": n} for k, n in found], many,
-                f"ссылка на задачу — нужен ключ задачи вида {project}-123, не ключ проекта и не название")
+                f"ссылка на задачу — нужен ключ существующей задачи, не ключ проекта")
     out = []
     for a in meta["allowed"]:
         name = str(a.get("value") or a.get("name") or "").strip()
