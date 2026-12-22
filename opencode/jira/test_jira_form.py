@@ -148,8 +148,7 @@ def test_odd_and_same_names_go_by_id(env):
     _, tools = make(WIDE + [meta("customfield_20", "Стрим"), meta("customfield_21", "Кто, где")])
     q, = asked(run(tools, "jira_issue_fields"))
     now = {o["label"]: o["description"] for o in q["options"]}
-    assert "Стрим" not in now and now["customfield_7"].startswith("Стрим — ")
-    assert now["customfield_21"].startswith("Кто, где — ")
+    assert "Стрим" not in now and "Стрим (customfield_7)" in now and "Кто где (customfield_21)" in now
 
 
 def test_write_projects_checked(env, monkeypatch):
@@ -202,9 +201,11 @@ def test_issue_picker_named_project(env, monkeypatch, tmp_path):
     out = run(tools, "jira_issue_fields", fields=["Только обязательные"], summary="а", description="б")
     q = asked(out)[-1]
     assert [o["label"] for o in q["options"]] == ["DEVSEC-2", "DEVSEC-1"]
-    assert q["options"][0]["description"] == "Шлюз API" and "не ключ проекта" in q["question"]
-    out = run(tools, "jira_issue_draft", summary="а", description="б", extra="Проект=DEVSEC")
+    assert q["options"][0]["description"] == "Шлюз API" and "НЕ проект DEVSEC" in q["question"]
+    out = run(tools, "jira_issue_draft", summary="а", description="б", extra="Проект=Сеть")
     assert out.startswith("ЧЕРНОВИК НЕ СОБРАН") and "нужен ключ задачи" in out
+    out = run(tools, "jira_issue_draft", summary="а", description="б", extra="Проект=DEVSEC")
+    assert "Проект: DEVSEC-2 (как в" in out  # ключ проекта не карточка: обязательное поле — из прошлой задачи
     out = run(tools, "jira_issue_draft", summary="а", description="б", extra="Проект=devsec-2")
     run(tools, "jira_issue_create", draft_id=draft_id(out), project="DEVSEC", summary="а")
     assert posts(fake)[0]["customfield_11801"] == "DEVSEC-2"
@@ -263,3 +264,22 @@ def test_learned_required_only_for_its_type(env, monkeypatch, tmp_path):
     _, tools = make()
     must = [run(tools, "jira_issue_fields", type=t).split("Обязательные:")[1].split("\n")[0] for t in ("Task", "Story")]
     assert "Стрим" in must[0] and "Стрим" not in must[1] and "Заметка" not in must[0]
+
+
+def test_own_project_field_is_not_jira_project(env):
+    """Необязательная карточка «Проект» не путается с проектом Jira."""
+    fid = "customfield_11801"
+    pick = meta(fid, "Проект", schema={"type": "issuelinks", "custom": "x:single-issue-picker-cf"})
+    form = [dict(f, name="Проект") if f["fieldId"] == "project" else f for f in OPTIONAL_VERSION] + [pick]
+    fake, tools = make(form)
+    q, = asked(run(tools, "jira_issue_fields", project="DEVSEC"))
+    opts = [o["label"] for o in q["options"]]
+    assert f"Проект ({fid})" in opts and "Проект" not in opts
+    known = dict(project="DEVSEC", summary="а", description="б")
+    assert fid not in run(tools, "jira_issue_fields", fields=["Проект"], **known)
+    assert f"Проект ({fid})" in str(asked(run(tools, "jira_issue_fields", fields=[f"Проект ({fid})"], **known)))
+    out = run(tools, "jira_issue_draft", extra="Проект=devsec; Priority=High", **known)
+    assert out.startswith("ЧЕРНОВИК ЗАДАЧИ"), out
+    assert fid not in tools.creator.drafts[draft_id(out)]["fields"]
+    out = run(tools, "jira_issue_draft", extra=f"Проект ({fid})=PROJ-7", **known)
+    assert tools.creator.drafts[draft_id(out)]["fields"][fid] == "PROJ-7"

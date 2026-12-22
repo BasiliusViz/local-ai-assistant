@@ -875,6 +875,8 @@ class Creator:
         pairs, dropped = [], set()
         for name, raw in extra_pairs:
             fid, meta = find_field(form, name)
+            if name.lower() in ("проект", "project") and raw.strip().upper() == p:
+                continue  # это проект Jira, он уже задан, а не одноимённое своё поле
             if fid in own and not str(own[fid] or "").strip():
                 own[fid] = raw
             elif fid and fid not in own and is_no(raw) and not has_option(meta, raw) and not needed(form, fid):
@@ -1453,6 +1455,9 @@ def find_field(form, name):
     """По id или имени. Имена бывают одинаковые («Проект» — и системное поле, и своё поле
     проекта customfield_*): при совпадении имени своё поле главнее."""
     low = name.strip().lower()
+    by_id = re.search(r"\((customfield_\d+)\)$", low)  # подпись анкеты: «Проект (customfield_11801)»
+    if by_id and by_id.group(1) in form:
+        return by_id.group(1), form[by_id.group(1)]
     hits = [(fid, meta) for fid, meta in form.items()
             if fid.lower() == low or meta["name"].strip().lower() == low]
     hits.sort(key=lambda h: (not h[0].startswith("customfield_"), h[0].lower() != low))

@@ -11,6 +11,8 @@ jira_issue_fields, новая задача:
   дальше jira_issue_like.
 """
 
+import re
+
 from jira_create import (SKIP_REQUIRED, CreateError, allowed_projects, find_field, given_project, is_no, is_picker,
                          needed, project_ok, sample_value, sprint_values)
 from jira_tasks import ask_ui, one_line
@@ -24,18 +26,17 @@ NOTHING = {"label": "Нет", "description": "оставить пустым"}
 TYPE_WORDS = ("тип", "тип задачи", "issue type", "issuetype")
 
 
+PROJECT_WORDS = ("проект", "project")
+
+
 def labels(form) -> dict:
-    """{id поля: подпись}. Одинаковые названия различаются по id."""
+    """{id поля: подпись}. Одинаковые названия и «Проект» (это не проект Jira, а своё поле) — с id в скобках."""
     names = [one_line(m["name"] or fid, 40) for fid, m in form.items()]
     low = [n.lower() for n in names]
-    # «,», «;» и «=» разделяют ответы — такое поле называем по id
-    return {fid: (fid if low.count(n.lower()) > 1 or set(",;=") & set(n) else n)
+    # «,», «;» и «=» разделяют ответы — в подписи их быть не должно
+    return {fid: (f"{re.sub('[,;= ]+', ' ', n)} ({fid})"
+                  if low.count(n.lower()) > 1 or set(",;=") & set(n) or n.lower() in PROJECT_WORDS else n)
             for fid, n in zip(form, names)}
-
-
-def about(fid, meta, names) -> str:
-    """Название рядом с подписью, если подпись — id поля."""
-    return one_line(meta["name"], 40) + " — " if names[fid] == fid else ""
 
 
 def kind_text(fid, meta, special) -> str:
@@ -99,7 +100,7 @@ def choices(creator, jira, project, fid, meta, special, title) -> tuple:
         except Exception:
             found = []
         return ([{"label": k, "description": n} for k, n in found], many,
-                f"ссылка на задачу — нужен ключ существующей задачи, не ключ проекта")
+                f"карточка-задача, это НЕ проект {project}")
     out = []
     for a in meta["allowed"]:
         name = str(a.get("value") or a.get("name") or "").strip()
@@ -181,6 +182,8 @@ def issue_fields(creator, project="", type="", like="", fields="", summary="", d
         if name.lower() in TYPE_WORDS:
             ask_type = True
             continue
+        if name.lower() in PROJECT_WORDS:  # проект Jira уже выбран; своё поле называется с id
+            continue
         fid = by_label.get(name.lower()) or find_field(form, name)[0]
         if fid in names:
             ids += [fid] if fid not in ids else []
@@ -200,7 +203,6 @@ def issue_fields(creator, project="", type="", like="", fields="", summary="", d
     for fid in ids:
         opts, many, hint = choices(creator, jira, p, fid, form[fid], special, summary)
         optional = not needed(form, fid) and fid != "priority"
-        hint = (about(fid, form[fid], names) + hint).strip(" —") if names[fid] == fid else hint
         qs.append(question(names[fid], opts, many, hint, optional, now_text(fid, form[fid], sv, special)))
     note = f"Таких полей в форме нет: {', '.join(one_line(x, 40) for x in unknown)}.\n" if unknown else ""
     if smp:
@@ -223,10 +225,9 @@ def first_step(form, names, special, smp, sv, t, again) -> str:
         order.sort(key=lambda f: not now_text(f, form[f], sv, special))  # заполненные у образца — сверху
         for f in order:
             now = now_text(f, form[f], sv, special)
-            opts.append({"label": names[f], "description": about(f, form[f], names)
-                         + (f"сейчас: {now}" if now else "сейчас пусто")})
+            opts.append({"label": names[f], "description": f"сейчас: {now}" if now else "сейчас пусто"})
     else:
-        opts = [{"label": names[f], "description": about(f, form[f], names) + kind_text(f, form[f], special)}
+        opts = [{"label": names[f], "description": kind_text(f, form[f], special)}
                 for f in order if not needed(form, f)]
         opts.append({"label": "Тип", "description": f"сейчас: {one_line(t['name'], 30)}"})
     more = [o["label"] for o in opts[MAX_FIELDS:]]
