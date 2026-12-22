@@ -1,0 +1,56 @@
+// Образец конфига OpenCode. Место: %USERPROFILE%\.config\opencode\opencode.jsonc
+// OpenCode уже настроен — перенесите только "mcp" -> "jira" и строки jira_jira_* из "permission".
+{
+  "$schema": "https://opencode.ai/config.json",
+  "share": "disabled",
+  "autoupdate": false,
+
+  // Модель: замените АДРЕС-МОДЕЛИ и ИМЯ-МОДЕЛИ (имя — в четырёх местах).
+  // Ключ — в переменной среды Windows LOCALAI_LLM_KEY.
+  "provider": {
+    "localai": {
+      "npm": "@ai-sdk/openai-compatible",
+      "name": "LOCAL-AI",
+      "options": {
+        "baseURL": "https://АДРЕС-МОДЕЛИ/v1",
+        "apiKey": "{env:LOCALAI_LLM_KEY}",
+        "headers": { "x-api-key": "{env:LOCALAI_LLM_KEY}" }
+      },
+      "models": {
+        "ИМЯ-МОДЕЛИ": {
+          "name": "ИМЯ-МОДЕЛИ",
+          "tool_call": true,
+          // context — реальное окно модели на сервере, не меньше 32768
+          "limit": { "context": 32768, "output": 4096 }
+        }
+      }
+    }
+  },
+  "model": "localai/ИМЯ-МОДЕЛИ",
+  "small_model": "localai/ИМЯ-МОДЕЛИ",
+  "enabled_providers": ["localai"],
+
+  "permission": {
+    "edit": "ask",
+    "bash": "ask",
+    "webfetch": "deny",
+    // Запись в Jira — только с вашего разрешения. Не удаляйте эти строки.
+    "jira_jira_comment_send": "ask",
+    "jira_jira_bulk_comment_send": "ask",
+    "jira_jira_issue_create": "ask",
+    "jira_jira_split_create": "ask",
+    "jira_jira_issue_edit": "ask"
+  },
+
+  "mcp": {
+    "jira": {
+      "type": "local",
+      // Ваш полный путь, косые черты — прямые
+      "command": ["py", "-3", "C:/Tools/jira-opencode/jira/jira_comment_mcp.py"],
+      "enabled": true,
+      "timeout": 180000,
+      // Нужно для OpenCode 2.x; в 1.x строку убрать
+      "codemode": false
+    }
+  }
+}

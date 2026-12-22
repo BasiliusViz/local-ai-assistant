@@ -18,7 +18,7 @@ from jira_create import (SKIP_REQUIRED, CreateError, allowed_projects, find_fiel
 from jira_tasks import ask_ui, one_line
 
 MAX_FIELDS = 45      # полей в окне выбора; остальные можно вписать своим ответом
-MAX_OPTIONS = 16     # вариантов в вопросе; остальные — вписать (в CPS09: 13 типов и версий, 14 стримов)
+MAX_OPTIONS = 16     # вариантов в вопросе; остальные — вписать
 # не спрашиваем: вложения и связи скрипт при создании не пишет, журнал работ и родителя ставит Jira;
 # для объектов Insight/Assets формат записи не проверен
 NOT_ASKED = {"attachment", "issuelinks", "worklog", "parent"}

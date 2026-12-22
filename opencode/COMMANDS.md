@@ -43,6 +43,15 @@ opencode mcp list
 
 Ждём `jira connected`.
 
+## Папка для коллег
+
+```powershell
+py -3 opencode\make_package.py
+```
+
+Результат — `opencode\dist\jira-opencode.zip`: шесть скриптов, образцы настроек и README. Токена, тестов
+и проверочных скриптов там нет. Тексты — в `opencode\package\`.
+
 ## Шаг 4. В OpenCode, по порядку
 
 **Проверено на живой Jira 22.12.2026** (OpenCode 2.x, CPS09): пункты 1–7, пачка из 3 задач.

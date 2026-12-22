@@ -34,5 +34,7 @@ cb-excluded/
 opencode/jira/jira.env
 opencode/jira/jira_fields_*.txt
 opencode/jira/jira_audit_*.txt
+# Папка для коллег: собирает opencode/make_package.py
+opencode/dist/
 local/jira.env
 local/jira_fields_*.txt

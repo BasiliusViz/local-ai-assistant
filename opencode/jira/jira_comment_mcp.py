@@ -143,8 +143,8 @@ def env_jira() -> Jira:
     user = os.getenv("JIRA_USER", "").strip()
     if not url or not (token or user):
         raise JiraError(
-            "не заданы JIRA_URL и JIRA_TOKEN: в opencode/jira/jira.env или в environment конфига OpenCode "
-            "(образец — opencode/jira/jira.env.example)"
+            "не заданы JIRA_URL и JIRA_TOKEN: в файле jira.env рядом со скриптом или в environment конфига OpenCode "
+            "(образец — jira.env.example там же)"
         )
     return Jira(url, token, user, os.getenv("JIRA_PASSWORD", ""), os.getenv("JIRA_CA", ""))
 
