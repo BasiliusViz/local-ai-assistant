@@ -33,5 +33,6 @@ cb-excluded/
 # Личный токен Jira (образец — opencode/jira/jira.env.example); local/ — прежнее место
 opencode/jira/jira.env
 opencode/jira/jira_fields_*.txt
+opencode/jira/jira_audit_*.txt
 local/jira.env
 local/jira_fields_*.txt
