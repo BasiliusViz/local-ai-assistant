@@ -17,7 +17,7 @@ import uuid
 
 from jira_create import (CreateError, allowed_projects, is_no, is_num, jql_field, jql_str, project_ok,
                          sample_value, similar_block)
-from jira_tasks import KEY_RE, one_line
+from jira_tasks import KEY_RE, confirm_ui, one_line
 
 MAX_PARTS = 10
 MAX_TARGETS = 30
@@ -189,7 +189,8 @@ class Bulk:
                 + similar_block(same)
                 + f"Покажи пользователю список и спроси «Создать {len(bodies)} подзадач?». Только после явного "
                 f"«да» вызови jira_split_create с draft_id={draft_id}, issue={key}, count={len(bodies)}. "
-                "Поправить — снова jira_split_draft.")
+                "Поправить — снова jira_split_draft."
+                + confirm_ui(f"Создать подзадач: {len(bodies)}?", "Создать"))
 
     def split_create(self, draft_id, issue, count) -> str:
         d = self.take(draft_id, "split")
@@ -286,7 +287,8 @@ class Bulk:
                 + f"Комментарий:\n-----\n{text}\n-----\n"
                 f"Покажи пользователю список и текст полностью и спроси «Отправить в {len(targets)} задач?». "
                 f"Только после явного «да» вызови jira_bulk_comment_send с draft_id={draft_id}, "
-                f"keys=«{','.join(targets)}» и text ровно как в черновике.")
+                f"keys=«{','.join(targets)}» и text ровно как в черновике."
+                + confirm_ui(f"Отправить комментарий в {len(targets)} задач?", "Отправить"))
 
     def bulk_send(self, draft_id, text, keys) -> str:
         d = self.take(draft_id, "bulk")

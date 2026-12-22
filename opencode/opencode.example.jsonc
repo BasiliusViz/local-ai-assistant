@@ -71,7 +71,8 @@
       "type": "local",
       "command": ["py", "-3", "C:/ПУТЬ/LOCAL-AI/opencode/jira/jira_comment_mcp.py"],
       "enabled": true,
-      "timeout": 60000
+      // 3 минуты: пачка в 20–30 задач создаётся по одной
+      "timeout": 180000
     },
     // MCP сервера LOCAL-AI — пока не используем, включить, когда понадобятся:
     // "kb":         { "type": "remote", "url": "http://АДРЕС-СЕРВЕРА:8010/mcp", "enabled": true },

@@ -31,7 +31,7 @@ import time
 import uuid
 from pathlib import Path
 
-from jira_tasks import KEY_RE, one_line, quote
+from jira_tasks import KEY_RE, confirm_ui, one_line, quote
 
 PROJECT_RE = re.compile(r"^[A-Z][A-Z0-9_]+$")
 NO = {"нет", "без", "не надо", "не нужно", "-", "none", "no"}
@@ -41,12 +41,13 @@ LIST_LIMIT = 15
 MAX_DRAFTS = 20
 MAX_FORM_PAGES = 20
 TEXT_SUFFIX = ":text"  # в jira_required.json: поля, которые Jira принимает только текстом  # форма создания: до 20 страниц по 50 полей
-MAX_BATCH = 10      # задач в одном черновике (по образцу или несколько названий)
+MAX_BATCH = 30      # задач в одном черновике (по образцу или несколько названий)
 SAMPLE_DESC_SHOWN = 1500  # сколько описания образца показать в черновике (создаётся целиком)
 ME = {"я", "мне", "меня", "на меня", "себя", "на себя", "me", "myself"}
 MAX_SUMMARY = 250
 MAX_DESCRIPTION = 30000
 SIMILAR_LIMIT = 5   # похожих в черновике — не больше
+SIMILAR_TITLES = 10  # для скольких разных названий пачки искать похожие
 SIMILAR_FETCH = 20  # из Jira берём больше и сортируем по совпадению слов названия
 SIMILAR_KB_SECONDS = 20  # дольше — kb для следующих частей подзадач не зовём
 SIMILAR_WORDS = 4  # меньше слов — меньше шанс, что Jira не найдёт ничего (слова через И)
@@ -68,6 +69,7 @@ SKIP_REQUIRED = {"project", "issuetype", "reporter", "summary", "description"}
 
 
 TYPE_ALIASES = ("task", "задача")
+TYPE_FIELD = ("тип", "тип задачи", "issue type", "issuetype")
 PRIORITY_ALIASES = ("medium", "средний", "normal", "нормальный")
 
 
@@ -136,9 +138,22 @@ def parse_titles(summary, summaries) -> list:
         if n:  # «1. название», «- название» из списка
             t = re.sub(r"^\s*(\d+[.)]|[-*•])\s+", "", t)
         t = re.sub(r"\s+", " ", t).strip()
-        if t and t not in out:
-            out.append(t)
+        for x in expand_range(t):
+            if x and x not in out:
+                out.append(x)
     return out
+
+
+def expand_range(title) -> list:
+    """«Проверка узла {1-20}» -> 20 названий: модели не надо писать их все. {01-20} — с нулями."""
+    m = re.search(r"\{\s*(\d{1,6})\s*(?:-|–|—|\.\.)\s*(\d{1,6})\s*\}", title)
+    if not m:
+        return [title]
+    a, b = int(m.group(1)), int(m.group(2))
+    if not 0 <= b - a < MAX_BATCH:
+        raise CreateError(f"в «{one_line(title, 60)}» диапазон должен идти по возрастанию и быть не больше {MAX_BATCH}")
+    width = len(m.group(1)) if m.group(1).startswith("0") else 0
+    return [title[:m.start()] + str(n).zfill(width) + title[m.end():] for n in range(a, b + 1)]
 
 
 def needed(form, fid) -> bool:
@@ -241,6 +256,7 @@ class Creator:
         self.kb_factory = kb_factory  # MCP kb сервера (KB_URL): jira_search для похожих задач
         self.last = {k: [] for k in KIND}
         self.recent = ""  # последняя задача в разговоре (разбор, подзадачи, комментарий) — образец по умолчанию
+        self.picked = None  # {project, ids}: поля, выбранные в анкете (jira_form) — остальные не спрашивать
         self.ids = None
         self.names = None  # {id поля: название} — для заметок
         self.forms: dict = {}
@@ -369,7 +385,12 @@ class Creator:
         """Похожие для нескольких названий -> (список, [заметки]). Берутся по очереди
         лучшие по каждому названию: одно не займёт все места. mark — номер названия в part."""
         per, notes, state = [], [], {}  # state: kb упал — для следующих названий не зовём
+        asked = set()
         for n, t in enumerate(titles, 1):
+            words = tuple(similar_words(t))  # «Узел 1», «Узел 2» — один и тот же поиск
+            if words in asked or len(asked) >= SIMILAR_TITLES:
+                continue
+            asked.add(words)
             found, note = self.similar(jira, project, t, exclude, state)
             per.append([dict(x, part=n) if mark else x for x in found])
             if note and note not in notes:
@@ -714,6 +735,12 @@ class Creator:
             raise CreateError(f"описание длиннее {MAX_DESCRIPTION} символов — сократи")
         like, auto = str(like or "").strip(), False
         proj = str(project or os.getenv("JIRA_CREATE_PROJECT", "")).strip().upper()
+        picked = self.picked if not like else None
+        if picked and (not proj or proj == picked["project"]):  # анкета новой задачи: образца нет
+            proj = project = picked["project"]
+            like = "нет"
+        else:
+            picked = None
         if is_no(like):  # «без образца»
             like = ""
         elif not like:  # модель забыла like — образец всё равно найти: так хочет пользователь
@@ -762,6 +789,12 @@ class Creator:
         if not desc_wiki:
             missing.append("Описание (Description): спроси пользователя или возьми из разбора.")
 
+        extra_pairs = []
+        for name, raw in parse_extra(extra):
+            if name.lower() in TYPE_FIELD and not str(type or "").strip():
+                type = raw
+            else:
+                extra_pairs.append((name, raw))
         types = self.type_list(jira, p)
         want_type = type or os.getenv("JIRA_CREATE_TYPE", "")
         t = None
@@ -783,7 +816,29 @@ class Creator:
             return self.not_ready(missing, smp)
 
         itype_id = t["id"]
+        own = {"priority": priority, "fixVersions": version, "assignee": assignee}
+        own.update({fid: v for fid, v in ((self.field_id(jira, "epic"), epic), (self.field_id(jira, "sprint"), sprint),
+                                          (self.field_id(jira, "sp"), story_points)) if fid})
         form = self.form(jira, p, itype_id)
+        # ответы анкеты: «Эпик=DEVSEC-2» в extra — в свой аргумент; «Поле=нет» — не заполнять
+        pairs, dropped = [], set()
+        for name, raw in extra_pairs:
+            fid, meta = find_field(form, name)
+            if fid in own and not str(own[fid] or "").strip():
+                own[fid] = raw
+            elif fid and fid not in own and is_no(raw) and not has_option(meta, raw) and not needed(form, fid):
+                dropped.add(fid)
+            else:
+                pairs.append((name, raw))
+        if picked:
+            for fid in own:
+                if (fid in form and fid not in ("priority", "assignee") and fid not in picked["ids"]
+                        and not str(own[fid] or "").strip() and not needed(form, fid)):
+                    own[fid] = "нет"
+        priority, version, assignee = own["priority"], own["fixVersions"], own["assignee"]
+        epic = own.get(self.field_id(jira, "epic"), epic)
+        sprint = own.get(self.field_id(jira, "sprint"), sprint)
+        story_points = own.get(self.field_id(jira, "sp"), story_points)
         fields = {"project": {"key": p}, "issuetype": {"id": t["id"]},
                   "summary": titles[0] if titles else "", "description": desc_wiki}
         shown = {"Проект": p, "Тип": one_line(t["name"], 40)}
@@ -969,7 +1024,9 @@ class Creator:
 
         # прочие обязательные поля формы — значения через extra
         handled = SKIP_REQUIRED | {"assignee", "priority", "fixVersions", ef, sf, spf} | set(fields)
-        for name, raw in parse_extra(extra):
+        for fid in dropped:
+            shown[one_line(form[fid]["name"], 40)] = "нет"
+        for name, raw in pairs:
             fid, meta = find_field(form, name)
             if not fid:
                 missing.append(f"Поля «{one_line(name, 40)}» в форме создания нет.")
@@ -982,14 +1039,15 @@ class Creator:
                 shown[one_line(meta["name"], 40)] = one_line(raw, 80)
             except CreateError as err:
                 missing.append(str(err))
+        handled |= dropped
         if smp:  # компоненты и метки образца, если их не задали через extra
             comps = (allowed_only(form["components"], sv.get("components"), notes, "компоненты")
-                     if same and "components" in form and "components" not in fields else [])
+                     if same and "components" in form and not {"components"} & (set(fields) | dropped) else [])
             if comps:
                 fields["components"] = [{"id": str(x["id"])} for x in comps]
                 shown["Компоненты"] = ", ".join(one_line(x.get("name"), 30) for x in comps[:10])
             labels = [str(x) for x in sv.get("labels") or [] if str(x).strip()]
-            if labels and "labels" in form and "labels" not in fields:
+            if labels and "labels" in form and not {"labels"} & (set(fields) | dropped):
                 fields["labels"] = labels
                 shown["Метки"] = ", ".join(one_line(x, 30) for x in labels[:10])
             lost = [name for name, fid in (("приоритет", "priority"), ("версия", "fixVersions"), ("эпик", ef),
@@ -1060,6 +1118,14 @@ class Creator:
         else:
             ask = ("Покажи пользователю всё это и спроси «Создать?». Только после явного «да» вызови "
                    f"jira_issue_create с draft_id={draft_id}, project={p}, summary={json.dumps(titles[0], ensure_ascii=False)}. ")
+        ask += (f"Если просят поправить — снова jira_issue_like с like={smp['key']}, названиями "
+                "и поправкой (assignee, description или extra); какие поля менять, спросит "
+                f"jira_issue_fields с like={smp['key']}." if smp else
+                "Если просят поправить — снова jira_issue_draft со всеми полями.")
+        n = len(titles)
+        ask += confirm_ui((f"Создать задач: {n}" if many else "Создать задачу")
+                          + (f"? Все поля — как в {smp['key']}, кроме показанных отличий" if smp else "?"),
+                          f"Создать {n}" if many else "Создать", "Изменить поля")
         return (f"ЧЕРНОВИК ЗАДАЧИ {draft_id} — в Jira ещё НИЧЕГО не создано"
                 + (f". Задач: {len(titles)}" if many else "") + ".\n"
                 + (f"Образец: {smp['key']} «{one_line(sv.get('summary'), 100)}» — поля взяты из него"
@@ -1069,9 +1135,7 @@ class Creator:
                 + names + desc
                 + (f"Заметки: {'; '.join(notes)}\n" if notes else "")
                 + similar_block(alike, "задачу")
-                + ask + (f"Если просят поправить — снова jira_issue_like с like={smp['key']}, названиями "
-                         "и поправкой (assignee, description или extra)." if smp else
-                         "Если просят поправить — снова jira_issue_draft со всеми полями."))
+                + ask)
 
     def from_last(self, jira, project, form, fields, handled, shown, notes):
         """Обязательные свои поля проекта (customfield_*), не заданные ни явно, ни образцом, —
@@ -1105,6 +1169,15 @@ class Creator:
                 + (f"jira_issue_like с тем же like={smp['key']}, названиями и ответами (version, epic, "
                    "sprint или extra «Поле=значение»)." if smp else
                    "jira_issue_draft со ВСЕМИ полями и ответами («эпик: 2» -> epic=\"2\")."))
+
+    def choose_type(self, jira, project, want="") -> tuple:
+        """Тип по имени или номеру, без имени — Task/Задача -> (тип или None, все типы)."""
+        types = self.type_list(jira, project)
+        want = want or os.getenv("JIRA_CREATE_TYPE", "")
+        t = self.pick("type", want or "Task", types)
+        if t is None and not want:
+            t = next((x for x in types if x["name"].strip().lower() in TYPE_ALIASES), None)
+        return t, types
 
     def pick(self, kind, value, options):
         """Номер из последнего списка этого вида или имя (без учёта регистра)."""
@@ -1140,6 +1213,7 @@ class Creator:
         if allowed and not project_ok(d["project"], allowed):
             raise CreateError(f"в проект {d['project']} писать не разрешено")
         jira = self.jira_factory()
+        self.picked = None
         if len(titles) > 1:
             return self.create_many(jira, did, d, titles)
         try:
@@ -1224,7 +1298,15 @@ def parse_extra(extra) -> list:
         name, sep, value = part.partition("=")
         if sep and name.strip() and value.strip():
             out.append((name.strip(), value.strip()))
+        elif part.strip() and not sep and out:  # «;» внутри значения: не терять хвост текста
+            out[-1] = (out[-1][0], f"{out[-1][1]}; {part.strip()}")
     return out
+
+
+def has_option(meta, raw) -> bool:
+    """Есть ли среди вариантов поля такой («Нет» бывает настоящим вариантом)."""
+    low = str(raw).strip().lower()
+    return any(low in (str(a.get("name", "")).lower(), str(a.get("value", "")).lower()) for a in meta["allowed"])
 
 
 def find_field(form, name):
@@ -1369,7 +1451,14 @@ def extra_value(meta, raw):
         return v
 
     if typ == "array":
-        return [one(x.strip()) for x in raw.split(",") if x.strip()]
+        got, rest = [], raw
+        for a in meta["allowed"]:  # варианты с запятой в названии — до деления по запятым
+            name = str(a.get("value") or a.get("name") or "").strip()
+            at = rest.lower().find(name.lower()) if "," in name else -1
+            if at >= 0:
+                got.append(one(name))
+                rest = rest[:at] + rest[at + len(name):]
+        return got + [one(x.strip()) for x in rest.split(",") if x.strip()]
     return one(raw)
 
 
@@ -1414,7 +1503,8 @@ TOOL_DEFS = [
         "name": "jira_issue_draft",
         "description": ("Подготовить новую задачу Jira или несколько. На «создай задачу», «заведи задачу в "
                         "jira», «создай задачу по этому разбору». «Такую же как X», «по образцу X», "
-                        "«X создай такие же» — НЕ этот, а jira_issue_like. В Jira НЕ пишет. "
+                        "«X создай такие же» — НЕ этот, а jira_issue_like. Поля не названы — сначала "
+                        "jira_issue_fields. В Jira НЕ пишет. "
                         "Если чего-то не хватает — вернёт вопросы и списки с номерами: спроси пользователя "
                         "и вызови снова со ВСЕМИ полями. Номера из списков передавай как есть: epic=\"2\"."),
         "inputSchema": {"type": "object", "properties": {
@@ -1444,7 +1534,8 @@ TOOL_DEFS = [
         "inputSchema": {"type": "object", "properties": {
             "like": {"type": "string", "description": "ключ задачи-образца, например DEVSEC-1"},
             "summaries": {"type": "array", "items": {"type": "string"},
-                          "description": f"названия новых задач (одно или несколько, не больше {MAX_BATCH})"},
+                          "description": (f"названия новых задач (не больше {MAX_BATCH}); однотипные — одной строкой "
+                                          "с диапазоном: «Проверка узла {1-20}»")},
             "assignee": {"type": "string", "description": "другой исполнитель: «я» или логин; пусто — как в образце"},
             "description": {"type": "string", "description": "другое описание; пусто — из образца"},
             "extra": {"type": "string", "description": "поправки полей: «Поле=значение; Поле2=значение»"},

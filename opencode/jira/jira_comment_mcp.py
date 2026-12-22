@@ -55,6 +55,7 @@ from typing import Any
 
 import jira_bulk  # подзадачи и комментарий во много задач: черновик -> «да»
 import jira_create  # создание задач: черновик -> «да» -> задача
+import jira_form  # анкета задачи кнопками OpenCode — только чтение
 import jira_edit  # правка задачи и смена статуса: черновик «было -> стало» -> «да»
 import jira_tasks  # мои задачи и анализ задачи — только чтение
 
@@ -241,6 +242,7 @@ class Tools:
             f"Только после явного «да» вызови jira_comment_send с draft_id={draft_id}, "
             "key и text ровно как в черновике. "
             "Если просят поправить — вызови jira_comment_draft заново с новым текстом."
+            + jira_tasks.confirm_ui(f"Отправить комментарий в {key}?", "Отправить")
         )
 
     def send(self, draft_id: str, key: str, text: str) -> str:
@@ -336,7 +338,7 @@ TOOL_DEFS = [
             "required": ["draft_id", "key", "text"],
         },
     },
-] + jira_tasks.TOOL_DEFS + jira_create.TOOL_DEFS + jira_bulk.TOOL_DEFS + jira_edit.TOOL_DEFS
+] + jira_tasks.TOOL_DEFS + jira_create.TOOL_DEFS + jira_form.TOOL_DEFS + jira_bulk.TOOL_DEFS + jira_edit.TOOL_DEFS
 
 
 # ------------------------------------------------------- MCP по stdio
@@ -390,6 +392,8 @@ def handle(msg: dict, tools: Tools):
                 text = tools.tasks.analyze(args.get("issue", ""))
             else:
                 text = jira_create.call(tools.creator, name, args)
+                if text is None:
+                    text = jira_form.call(tools.creator, name, args)
                 if text is None:
                     text = jira_bulk.call(tools.bulk, name, args)
                 if text is None:

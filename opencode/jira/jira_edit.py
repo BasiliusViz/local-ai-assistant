@@ -24,7 +24,7 @@ from pathlib import Path
 
 from jira_create import (MAX_DESCRIPTION, MAX_SUMMARY, CreateError, allowed_projects, extra_value, find_field,
                          is_no, is_num, norm_meta, parse_extra, project_ok, sprint_values)
-from jira_tasks import KEY_RE, one_line
+from jira_tasks import KEY_RE, confirm_ui, one_line
 
 MAX_DRAFTS = 20
 OLD_DESC_SHOWN = 30000  # старое описание при замене — целиком (больше Jira и не хранит)
@@ -371,7 +371,7 @@ class Editor:
             out += "\nЗаметки: " + "; ".join(notes)
         return out + (f"\nПокажи пользователю всё «было -> стало» и спроси «Изменить {key}?». Только после явного "
                       f"«да» вызови jira_issue_edit с draft_id={draft_id} и key={key}. Если просят поправить — "
-                      "jira_issue_edit_draft заново.")
+                      "jira_issue_edit_draft заново." + confirm_ui(f"Изменить {key}?", "Записать"))
 
     @staticmethod
     def show_raw(v) -> str:

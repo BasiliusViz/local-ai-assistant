@@ -1,0 +1,157 @@
+"""Тесты анкеты задачи кнопками (jira_issue_fields) на фейковой Jira:
+python -m pytest opencode/jira -q -p no:anyio"""
+
+import json
+import sys
+from pathlib import Path
+
+import pytest
+
+sys.path.insert(0, str(Path(__file__).parent))
+import jira_comment_mcp as m  # noqa: E402
+import jira_create as c  # noqa: E402
+from test_jira_create import EF, FORM, SF, SPF, draft_id, env, meta  # noqa: E402,F401  (env — фикстура)
+from test_jira_like import LikeJira, posts  # noqa: E402
+
+STREAM = meta("customfield_7", "Стрим", schema={"type": "option"},
+              allowed=[{"id": "71", "value": "Ядро"}, {"id": "72", "value": "Сеть"}])
+MODS = meta("customfield_8", "Модули", schema={"type": "array", "items": "option"},
+            allowed=[{"id": "81", "value": "Вход, выход"}, {"id": "82", "value": "API"}])
+NOTE = meta("customfield_9", "Заметка")
+OPTIONAL_VERSION = [dict(f, required=False) if f["fieldId"] == "fixVersions" else f for f in FORM]
+WIDE = OPTIONAL_VERSION + [STREAM, MODS, NOTE]
+
+
+def make(form=WIDE, sample=None):
+    fake = LikeJira(form=form, sample=sample)
+    return fake, m.Tools(lambda: fake)
+
+
+def run(tools, name, **args):
+    res = m.handle({"id": 1, "method": "tools/call", "params": {"name": name, "arguments": args}}, tools)["result"]
+    return res["content"][0]["text"]
+
+
+def asked(out):
+    """Все вопросы из готовых аргументов question; заодно проверка схемы инструмента."""
+    qs = [q for line in out.splitlines() if line.startswith('{"questions"') for q in json.loads(line)["questions"]]
+    for q in qs:
+        assert q["question"] and len(q["header"]) <= 30 and q["options"], q
+        names = [o["label"] for o in q["options"]]
+        assert len(set(names)) == len(names) and all(o["description"] for o in q["options"]), q
+    return qs
+
+
+def by_header(qs):
+    return {q["header"]: [o["label"] for o in q["options"]] for q in qs}
+
+
+def test_new_issue_fields_then_values_then_draft(env):
+    fake, tools = make()
+    out = run(tools, "jira_issue_fields")
+    q, = asked(out)
+    opts = [o["label"] for o in q["options"]]
+    assert q["multiple"] and opts[0] == "Только обязательные"
+    assert {"Epic Link", "Sprint", "Story Points", "Стрим", "Модули", "Заметка"} <= set(opts)
+    assert "Priority" not in opts and "Обязательные: Название, Описание, Priority" in out
+
+    out = run(tools, "jira_issue_fields", fields=["Epic Link", "Стрим", "Заметка", "Чужое"])
+    qs = by_header(asked(out))
+    assert list(qs) == ["Название", "Описание", "Priority", "Epic Link", "Стрим", "Заметка"]
+    assert qs["Стрим"] == ["Ядро", "Сеть", "Нет"] and qs["Priority"] == ["Medium", "High"]
+    assert qs["Epic Link"] == ["DEVSEC-2", "DEVSEC-1", "Нет"] and qs["Заметка"] == ["Нет"]
+    assert "2 раза подряд" in out and "Таких полей в форме нет: Чужое" in out
+
+    # образец из разговора не подмешивается, невыбранные поля не спрашиваются
+    tools.creator.recent = "DEVSEC-40"
+    out = run(tools, "jira_issue_draft", summary="Новая", description="Текст",
+              extra="Priority=High; Epic Link=DEVSEC-2; Стрим=Сеть; Заметка=раз; два")
+    assert out.startswith("ЧЕРНОВИК ЗАДАЧИ") and "Образец" not in out, out
+    assert "Версия: нет" in out and "Спринт: нет" in out and "Story Points: нет" in out
+    assert by_header(asked(out))["Черновик"] == ["Создать", "Изменить поля", "Отмена"]
+    assert not posts(fake)
+    run(tools, "jira_issue_create", draft_id=draft_id(out), project="DEVSEC", summary="Новая")
+    f, = posts(fake)
+    assert f["priority"] == {"id": "2"} and f[EF] == "DEVSEC-2" and f["customfield_7"] == {"id": "72"}
+    assert f["customfield_9"] == "раз; два" and not {SF, SPF, "fixVersions"} & set(f)
+    assert tools.creator.picked is None
+
+
+def test_required_always_asked_and_known_text_not(env):
+    form = FORM + [dict(STREAM, required=True)]
+    _, tools = make(form)
+    out = run(tools, "jira_issue_fields", fields=["Только обязательные"], summary="Есть", description="Есть")
+    qs = by_header(asked(out))
+    assert list(qs) == ["Priority", "Fix Version/s", "Стрим"]
+    assert qs["Fix Version/s"] == ["18.5", "18.6"] and "Нет" not in qs["Стрим"]
+
+
+def test_type_choice(env):
+    fake, tools = make()
+    assert by_header(asked(run(tools, "jira_issue_fields", type="Баг")))["Тип задачи"] == ["Task", "Story"]
+    out = run(tools, "jira_issue_fields", fields=["Тип"], summary="а", description="б")
+    assert by_header(asked(out))["Тип"] == ["Task", "Story"]
+    out = run(tools, "jira_issue_draft", summary="а", description="б", extra="Тип=Story")
+    assert "Тип: Story" in out
+
+
+def test_copy_change_and_drop_fields(env):
+    fake, tools = make(sample={"customfield_7": {"id": "71", "value": "Ядро"}, "customfield_9": "старое"})
+    q, = asked(run(tools, "jira_issue_fields", like="DEVSEC-40"))
+    now = {o["label"]: o["description"] for o in q["options"]}
+    assert now["Sprint"] == "сейчас: Спринт 13" and now["Стрим"] == "сейчас: Ядро"
+    assert now["Epic Link"] == "сейчас: DEVSEC-2" and now["Модули"] == "сейчас пусто"
+    assert list(now)[-1] == "Модули"  # заполненные сверху
+
+    out = run(tools, "jira_issue_fields", like="DEVSEC-40", fields="Стрим, Sprint, Заметка")
+    assert list(by_header(asked(out))) == ["Стрим", "Sprint", "Заметка"]
+    assert "Стрим (сейчас: Ядро)?" in out and "jira_issue_like с like=DEVSEC-40" in out
+
+    out = run(tools, "jira_issue_like", like="DEVSEC-40", summaries=["Копия"],
+              extra="Стрим=Сеть; Sprint=Нет; Заметка=Нет")
+    assert "как в DEVSEC-40" in out and "Заметка: нет" in out
+    run(tools, "jira_issue_create", draft_id=draft_id(out), project="DEVSEC", summary="Копия")
+    f, = posts(fake)
+    assert f["customfield_7"] == {"id": "72"} and f[EF] == "DEVSEC-2"
+    assert SF not in f and "customfield_9" not in f
+
+
+def test_twenty_same_issues_one_choice(env):
+    fake, tools = make()
+    out = run(tools, "jira_issue_like", like="DEVSEC-40", summaries=["Проверка узла {1-20}"])
+    assert "Задач: 20" in out and "20. Проверка узла 20" in out
+    assert by_header(asked(out))["Черновик"][0] == "Создать 20"
+    assert sum("text ~" in str(x[2].get("jql")) for x in fake.calls) == 1  # похожие — одним поиском
+    res = run(tools, "jira_issue_create", draft_id=draft_id(out), project="DEVSEC", count="20")
+    assert "Создано задач: 20 из 20" in res
+    got = posts(fake)
+    assert [x["summary"] for x in got] == [f"Проверка узла {n}" for n in range(1, 21)]
+    assert len({json.dumps(dict(x, summary=""), sort_keys=True) for x in got}) == 1
+
+
+def test_expand_range():
+    assert c.expand_range("узел {08-10} сеть") == ["узел 08 сеть", "узел 09 сеть", "узел 10 сеть"]
+    assert c.expand_range("без диапазона {x}") == ["без диапазона {x}"]
+    for bad in ("x {5-1}", "x {1-31}"):
+        with pytest.raises(c.CreateError, match="диапазон"):
+            c.expand_range(bad)
+
+
+def test_values_with_separators():
+    mods = c.norm_meta(MODS)
+    assert c.extra_value(mods, "API, Вход, выход") == [{"id": "81"}, {"id": "82"}]
+    no = c.norm_meta(dict(STREAM, allowedValues=[{"id": "1", "value": "Нет"}]))
+    assert c.has_option(no, "нет")  # «Нет» — настоящий вариант, а не пропуск поля
+
+
+def test_odd_and_same_names_go_by_id(env):
+    _, tools = make(WIDE + [meta("customfield_20", "Стрим"), meta("customfield_21", "Кто, где")])
+    q, = asked(run(tools, "jira_issue_fields"))
+    now = {o["label"]: o["description"] for o in q["options"]}
+    assert "Стрим" not in now and now["customfield_7"].startswith("Стрим — ")
+    assert now["customfield_21"].startswith("Кто, где — ")
+
+
+def test_write_projects_checked(env, monkeypatch):
+    monkeypatch.setenv("JIRA_WRITE_PROJECTS", "PLAT")
+    assert "не разрешено" in run(make()[1], "jira_issue_fields")

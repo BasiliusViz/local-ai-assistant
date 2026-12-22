@@ -156,8 +156,8 @@ def test_like_errors(env, monkeypatch):
     _, tools = tools_for()
     with pytest.raises(c.CreateError, match="не ключ"):
         tools.creator.draft(like="дежурство", summary="x")
-    with pytest.raises(c.CreateError, match="не больше 10"):
-        tools.creator.draft(like="DEVSEC-40", summaries=[f"з{n}" for n in range(11)])
+    with pytest.raises(c.CreateError, match="не больше 30"):
+        tools.creator.draft(like="DEVSEC-40", summaries=[f"з{n}" for n in range(31)])
     with pytest.raises(c.CreateError, match="не прочитан"):
         tools.creator.draft(like="DEVSEC-999", summary="x")
     _, tools = tools_for()

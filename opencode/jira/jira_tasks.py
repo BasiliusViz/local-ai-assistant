@@ -58,6 +58,23 @@ TEMPLATE = """\
 с этим ключом и текстом разбора."""
 
 
+def ask_ui(questions, then, chunk=4) -> str:
+    """Готовые аргументы для question — окна выбора OpenCode: модель только переносит их."""
+    parts = [questions[i:i + chunk] for i in range(0, len(questions), chunk)]
+    out = ["Вызови инструмент question ровно с этими аргументами"
+           + (f", {len(parts)} раза подряд" if len(parts) > 1 else "") + " (нет его — спроси текстом):"]
+    out += [json.dumps({"questions": p}, ensure_ascii=False) for p in parts]
+    return "\n".join(out + [then])
+
+
+def confirm_ui(question, yes, change="Изменить") -> str:
+    """Кнопки вместо «да» под черновиком. Разрешение OpenCode на запись спрашивается отдельно."""
+    opts = [{"label": yes, "description": "записать в Jira"}, {"label": change, "description": "поправить черновик"},
+            {"label": "Отмена", "description": "ничего не записывать"}]
+    return ("\n" + ask_ui([{"question": question, "header": "Черновик", "options": opts}],
+                          f"«{yes}» в ответе — это явное «да»; «Отмена» или закрытое окно — ничего не записывай."))
+
+
 class TaskError(Exception):
     pass
 
