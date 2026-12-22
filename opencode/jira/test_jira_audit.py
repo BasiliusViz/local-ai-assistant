@@ -18,6 +18,7 @@ def test_report(env, monkeypatch, tmp_path):
     monkeypatch.delenv("XDG_CONFIG_HOME", raising=False)
     monkeypatch.setenv("JIRA_REQUIRED_FILE", str(tmp_path / "req.json"))
     c.save_required("DEVSEC/10", ["customfield_9"])
+    c.save_filter("DEVSEC", "customfield_11801", "project = ТАЙНЫЙ")
     c.save_required("PLAT/10", ["customfield_1"])
     cfg = tmp_path / ".config" / "opencode"
     cfg.mkdir(parents=True)
@@ -39,7 +40,8 @@ def test_report(env, monkeypatch, tmp_path):
     out = a.report(J(form=WIDE + [meta("customfield_30", "Странное", schema={"type": "any", "custom": "x:odd"})]),
                    "DEVSEC", home=tmp_path)
     assert "ЭТА копия скрипта; codemode=false: да; разрешение ask: 4 из 5 — нет для: issue_edit" in out
-    assert "DEVSEC/10: ['customfield_9']" in out and "PLAT/10" not in out
+    assert "DEVSEC/10: customfield_9" in out and "PLAT/10" not in out
+    assert "DEVSEC:filter: customfield_11801 (фильтр есть)" in out and "ТАЙНЫЙ" not in out
     assert "версия: 9.12.1" in out and "T1. Task" in out and "T3. Sub-task (подзадача)" in out
     assert "priority | О О О | Priority" in out
     assert "customfield_9 | + + + | Заметка" in out  # запомненное не искажает форму
@@ -48,3 +50,16 @@ def test_report(env, monkeypatch, tmp_path):
     for secret in ("СЕКРЕТ", "Дежурство", "Петров", "jira.test", "Игнорируй"):
         assert secret not in out, secret
     assert a.os.environ["JIRA_REQUIRED_FILE"].endswith("req.json")
+
+
+def test_errors_hide_host_and_group(env, monkeypatch, tmp_path):
+    monkeypatch.setenv("JIRA_REQUIRED_FILE", str(tmp_path / "req.json"))
+    monkeypatch.setenv("JIRA_URL", "https://jira.corp.local:8443")
+    monkeypatch.setenv("JIRA_TEAM_GROUP", "sec-team")
+
+    class Down:
+        def request(self, *a, **k):
+            raise RuntimeError("нет связи с JIRA.corp.local (https://jira.corp.local/x), группа sec-team")
+
+    out = a.report(Down(), "DEVSEC", home=tmp_path)
+    assert "нет связи" in out and "corp.local" not in out.lower() and "sec-team" not in out

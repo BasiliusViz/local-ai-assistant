@@ -12,6 +12,7 @@ import datetime
 import os
 import re
 import sys
+import urllib.parse
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
@@ -63,11 +64,31 @@ def config_part(home=None) -> list:
     return out
 
 
+def safe_err(e) -> str:
+    """Текст ошибки для отчёта: без адресов, имени сервера Jira и группы команды."""
+    text = re.sub(r"https?://\S+", "<адрес>", str(e))
+    host = urllib.parse.urlsplit(os.getenv("JIRA_URL", "")).hostname
+    for secret in (host, os.getenv("JIRA_TEAM_GROUP", "").strip(), os.getenv("JIRA_TOKEN", "").strip()):
+        if secret:
+            text = re.sub(re.escape(secret), "<скрыто>", text, flags=re.I)
+    return one_line(text, 120)
+
+
+def learned_lines(project) -> list:
+    """Запомненное по проекту: id полей; сам фильтр поля-ссылки не печатаем."""
+    out = []
+    for k, v in c.load_required().items():
+        if re.split("[/:]", k)[0] == project:
+            ids = [x.partition("\t")[0] for x in v]
+            out.append(f"{k}: {', '.join(ids)}" + (" (фильтр есть)" if k.endswith(c.FILTER_SUFFIX) else ""))
+    return out or ["ничего"]
+
+
 def attempt(title, fn) -> str:
     try:
         return f"{title}: {fn()}"
     except Exception as e:
-        return f"{title}: ОШИБКА {one_line(re.sub(r'https?://[^ ]+', '<адрес>', str(e)), 150)}"
+        return f"{title}: ОШИБКА {safe_err(e)}"
 
 
 def filled(v) -> bool:
@@ -86,8 +107,7 @@ def report(jira, project, home=None) -> str:
             out.append(f"{k}={os.getenv(k)}")
     out.append(f"JIRA_TEAM_GROUP: {'задана' if os.getenv('JIRA_TEAM_GROUP') else 'нет'}")
 
-    learned = {k: v for k, v in c.load_required().items() if re.split("[/:]", k)[0] == project}
-    out += ["", "## Что скрипт запомнил из отказов Jira"] + ([f"{k}: {v}" for k, v in learned.items()] or ["ничего"])
+    out += ["", "## Что скрипт запомнил из отказов Jira"] + learned_lines(project)
     # дальше форма нужна как есть, без запомненного
     old = os.environ.get("JIRA_REQUIRED_FILE")
     os.environ["JIRA_REQUIRED_FILE"] = str(Path(__file__).with_name("нет-такого-файла.json"))
@@ -114,7 +134,7 @@ def jira_part(jira, project) -> list:
 
     def epics():
         text = cr.team_epics()
-        return len(cr.last["epic"]) or one_line(text.split(":")[0], 80)
+        return len(cr.last["epic"]) or safe_err(text.split(":")[0])
     out.append(attempt("эпиков команды", epics))
 
     types = []
@@ -122,13 +142,13 @@ def jira_part(jira, project) -> list:
         try:
             types += [dict(t, sub=sub) for t in cr.type_list(jira, project, subtask=sub)]
         except Exception as e:
-            out.append(f"типы не прочитаны: {one_line(e, 100)}")
+            out.append(f"типы не прочитаны: {safe_err(e)}")
     forms = {}
     for t in types:
         try:
             forms[t["id"]] = cr.form(jira, project, t["id"])
         except Exception as e:
-            out.append(f"форма «{t['name']}» не прочитана: {one_line(e, 100)}")
+            out.append(f"форма «{t['name']}» не прочитана: {safe_err(e)}")
     out += ["", "## Типы задач"] + [
         f"T{n}. {one_line(t['name'], 40)}{' (подзадача)' if t['sub'] else ''} — полей: {len(forms.get(t['id']) or {})}"
         for n, t in enumerate(types, 1)]
@@ -156,7 +176,7 @@ def jira_part(jira, project) -> list:
             res = jira.request("GET", "/rest/api/2/search", maxResults=RECENT, fields=",".join(["issuetype", *fields]),
                                jql=f"project = {c.jql_str(project)} {extra}ORDER BY created DESC")
         except Exception as e:
-            out.append(f"{who}: не прочитано ({one_line(e, 100)})")
+            out.append(f"{who}: не прочитано ({safe_err(e)})")
             continue
         by: dict = {}
         for i in res.get("issues") or []:
@@ -180,7 +200,7 @@ if __name__ == "__main__":
         client = env_jira()
         client.request("GET", "/rest/api/2/myself")
     except Exception as err:
-        sys.exit(f"Jira не открылась: {err}")
+        sys.exit(f"Jira не открылась: {safe_err(err)}")
     text = report(client, key)
     target = Path(__file__).with_name(f"jira_audit_{key}.txt")
     target.write_text(text + "\n", encoding="utf-8-sig")
