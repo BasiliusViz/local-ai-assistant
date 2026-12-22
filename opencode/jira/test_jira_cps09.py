@@ -180,3 +180,32 @@ def test_epics_from_own_tasks_without_team_group(env, monkeypatch):
         assert "Эпик: DEVSEC-2" in out, (answer, out)
     assert "открытых эпиков в проекте нет" in run(
         tools, "jira_issue_draft", extra="Fix Version/s=18.5; Epic Link=Чужое", **TEXT)
+
+
+def test_all_fields_and_show_draft_between_windows(env):
+    fake, tools = make(DEV)
+    first = run(tools, "jira_issue_fields")
+    options = [o["label"] for o in asked(first)[0]["options"]]
+    assert options[:2] == ["Только обязательные", "Все поля"]
+    out = run(tools, "jira_issue_fields", fields=["Все поля"], **TEXT)
+    qs = asked(out)
+    heads = [q["header"] for q in qs]
+    assert set(options) - {"Только обязательные", "Все поля", "Тип"} <= {q["question"].split(":")[0].rstrip("?")
+                                                                       for q in qs}
+    windows = out.count('{"questions"')
+    assert windows > 2 and heads.count("Черновик") == windows - 1 and heads[-1] != "Черновик"
+    assert "Таких полей в форме нет" not in out and "сразу открой следующее окно" in out
+    out = run(tools, "jira_issue_draft", extra="Fix Version/s=18.5; Черновик=Дальше; Epic Link=DEVSEC-2; "
+              "Story Points=3; Due Date=Нет; Labels=a", **TEXT)
+    lost = re.search(r"БЕЗ ОТВЕТА.*?\): ([^;\n]*)", out).group(1).split(", ")
+    assert "Reviewers" in lost and not {"Due Date", "Labels", "Story Points", "Epic Link", "Sprint"} & set(lost)
+    assert out.startswith("ЧЕРНОВИК ЗАДАЧИ") and "это НЕ «да»" in out and not posts(fake), out
+
+
+def test_wide_form_drops_no_field_silently(env):
+    extra = [field(f"customfield_2{n:04}", f"Поле {n}", "string") for n in range(40)]
+    _, tools = make(DEV + extra)
+    out = run(tools, "jira_issue_fields")
+    shown = [o["label"] for o in asked(out)[0]["options"]]
+    rest = re.search(r"можно вписать: (.*)\.", out).group(1).split(", ")
+    assert len(shown) == 30 and {f"Поле {n}" for n in range(40)} <= set(shown) | set(rest)

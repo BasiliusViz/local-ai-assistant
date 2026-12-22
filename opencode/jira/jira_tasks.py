@@ -58,9 +58,20 @@ TEMPLATE = """\
 с этим ключом и текстом разбора."""
 
 
-def ask_ui(questions, then, chunk=4) -> str:
-    """Готовые аргументы для question — окна выбора OpenCode: модель только переносит их."""
+SHOW = "Показать черновик"
+
+
+def ask_ui(questions, then, chunk=4, show=False) -> str:
+    """Готовые аргументы для question — окна выбора OpenCode: модель только переносит их.
+    show — окон несколько: в каждом, кроме последнего, кнопка «показать, что уже заполнено»."""
     parts = [questions[i:i + chunk] for i in range(0, len(questions), chunk)]
+    if show and len(parts) > 1:
+        for n, p in enumerate(parts[:-1], 1):
+            p.append({"question": f"Окно {n} из {len(parts)}. Дальше?", "header": "Черновик", "options": [
+                {"label": "Дальше", "description": "следующие поля"},
+                {"label": SHOW, "description": "что уже заполнено"}]})
+        then = (f"Ответ «{SHOW}» — напиши пользователю списком «поле: ответ» всё уже отвеченное и сразу открой "
+                "следующее окно. Ответы «Черновик» в extra не передавай.\n" + then)
     out = ["Вызови инструмент question ровно с этими аргументами"
            + (f", {len(parts)} раза подряд" if len(parts) > 1 else "") + " (нет его — спроси текстом):"]
     out += [json.dumps({"questions": p}, ensure_ascii=False) for p in parts]
@@ -69,10 +80,14 @@ def ask_ui(questions, then, chunk=4) -> str:
 
 def confirm_ui(question, yes, change="Изменить") -> str:
     """Кнопки вместо «да» под черновиком. Разрешение OpenCode на запись спрашивается отдельно."""
-    opts = [{"label": yes, "description": "записать в Jira"}, {"label": change, "description": "поправить черновик"},
+    opts = [{"label": yes, "description": "записать в Jira"},
+            {"label": SHOW, "description": "все поля целиком, ничего не записывать"},
+            {"label": change, "description": "поправить черновик"},
             {"label": "Отмена", "description": "ничего не записывать"}]
     return ("\n" + ask_ui([{"question": question, "header": "Черновик", "options": opts}],
-                          f"«{yes}» в ответе — это явное «да»; «Отмена» или закрытое окно — ничего не записывай."))
+                          f"«{yes}» в ответе — это явное «да»; «Отмена» или закрытое окно — ничего не записывай. "
+                          f"«{SHOW}» — это НЕ «да»: напиши пользователю весь черновик выше, все поля и тексты "
+                          "без сокращений, и снова вызови question с теми же аргументами."))
 
 
 class TaskError(Exception):

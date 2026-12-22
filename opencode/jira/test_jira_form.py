@@ -57,7 +57,7 @@ def test_new_issue_fields_then_values_then_draft(env):
 
     out = run(tools, "jira_issue_fields", fields=["Epic Link", "Стрим", "Заметка", "Чужое"])
     qs = by_header(asked(out))
-    assert list(qs) == ["Название", "Описание", "Priority", "Epic Link", "Стрим", "Заметка"]
+    assert list(qs) == ["Название", "Описание", "Priority", "Epic Link", "Черновик", "Стрим", "Заметка"]
     assert qs["Стрим"] == ["Ядро", "Сеть", "Нет"] and qs["Priority"] == ["Medium", "High"]
     assert qs["Epic Link"] == ["DEVSEC-2", "DEVSEC-1", "Нет"] and qs["Заметка"] == ["Нет"]
     assert "2 раза подряд" in out and "Таких полей в форме нет: Чужое" in out
@@ -68,7 +68,7 @@ def test_new_issue_fields_then_values_then_draft(env):
               extra="Priority=High; Epic Link=DEVSEC-2; Стрим=Сеть; Заметка=раз; два")
     assert out.startswith("ЧЕРНОВИК ЗАДАЧИ") and "Образец" not in out, out
     assert "Версия: нет" in out and "Спринт: нет" in out and "Story Points: нет" in out
-    assert by_header(asked(out))["Черновик"] == ["Создать", "Изменить поля", "Отмена"]
+    assert by_header(asked(out))["Черновик"] == ["Создать", "Показать черновик", "Изменить поля", "Отмена"]
     assert not posts(fake)
     run(tools, "jira_issue_create", draft_id=draft_id(out), project="DEVSEC", summary="Новая")
     f, = posts(fake)

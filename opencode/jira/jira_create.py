@@ -943,6 +943,8 @@ class Creator:
         pairs, dropped = [], set()
         for name, raw in extra_pairs:
             fid, meta = find_field(form, name)
+            if name.lower() == "черновик" and not fid:
+                continue  # ответ на кнопку «Дальше / Показать черновик», не поле
             if name.lower() in ("проект", "project") and raw.strip().upper() == p:
                 continue  # это проект Jira, он уже задан, а не одноимённое своё поле
             if fid in own and not str(own[fid] or "").strip():
@@ -1221,6 +1223,12 @@ class Creator:
                                + (f" (варианты: {variants})" if variants else "")
                                + f". Спроси значение и передай в extra: «{fid}=значение» (по id: имена полей бывают одинаковые).")
 
+        if picked:  # выбраны в анкете, но ответ до черновика не дошёл: модель могла его потерять
+            lost = [one_line(form[f]["name"], 40) for f in form
+                    if f in picked["ids"] and f not in fields and f not in dropped and f not in own]
+            if lost:
+                notes.append("ВЫБРАНЫ, НО БЕЗ ОТВЕТА (останутся пустыми; если пользователь отвечал — "
+                             "сделай черновик заново с этими ответами): " + ", ".join(lost))
         if missing:
             return self.not_ready(missing, smp, notes)
         many = len(titles) > 1
