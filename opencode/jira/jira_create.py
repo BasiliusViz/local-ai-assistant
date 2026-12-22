@@ -1095,7 +1095,7 @@ class Creator:
         for fid, meta in form.items():
             if meta["required"] and not meta["default"] and fid not in fields and fid not in handled:
                 variants = ", ".join(one_line(a.get("name") or a.get("value"), 30) for a in meta["allowed"][:10])
-                link = (meta["schema"].get("items") or meta["schema"].get("type")) == "issuelinks"
+                link = is_picker(meta)
                 missing.append(f"Форма требует поле «{one_line(meta['name'], 40)}»"
                                + (f" (варианты: {variants})" if variants else "")
                                + (" — это ссылка на задачу, значение — КЛЮЧ задачи (например "
@@ -1170,6 +1170,26 @@ class Creator:
                     shown[one_line(form[fid]["name"], 40)] = (f"{got[1]} (как в {it.get('key')}; другое — "
                                                               f"extra «{fid}=значение»)")
                     break
+
+    def picker_values(self, jira, project, fid) -> list:
+        """Что в поле-ссылке стоит у последних задач проекта (сначала своих) -> [(ключ, название)]."""
+        keys = []
+        for mine in ("AND reporter = currentUser() ", ""):
+            res = self.search(jira, f"project = {jql_str(project)} {mine}ORDER BY created DESC", 50, fid)
+            for it in res.get("issues") or []:
+                raw = ((it or {}).get("fields") or {}).get(fid)
+                for v in raw if isinstance(raw, list) else [raw]:
+                    k = issue_key(v)
+                    if k and k not in keys:
+                        keys.append(k)
+        if not keys:
+            return []
+        try:
+            res = self.search(jira, f"key in ({','.join(keys[:LIST_LIMIT])})", LIST_LIMIT, "summary")
+            names = {i.get("key"): (i.get("fields") or {}).get("summary") for i in res.get("issues") or []}
+        except Exception:  # названия — для удобства, без них тоже можно выбрать
+            names = {}
+        return [(k, one_line(names.get(k) or "задача", 60)) for k in keys[:LIST_LIMIT]]
 
     def not_ready(self, missing, smp=None, notes=()) -> str:
         return ("ЧЕРНОВИК НЕ СОБРАН — не хватает данных, в Jira ничего не записано.\n"
@@ -1357,6 +1377,13 @@ def as_text(v):
     return None
 
 
+def is_picker(meta) -> bool:
+    """Поле — ссылка на задачу. Смотрим и на custom: type мог смениться на string, когда
+    Jira однажды ответила «must be a string» (TEXT_SUFFIX), а ключ задачи нужен всё равно."""
+    s = meta["schema"]
+    return "issuelinks" in (s.get("type"), s.get("items")) or "issue-picker" in str(s.get("custom") or "").lower()
+
+
 def issue_key(v):
     """Ключ задачи из значения поля-ссылки: «ABC-1», {"key": "ABC-1"} или текст с ключом; иначе None."""
     if isinstance(v, dict):
@@ -1374,7 +1401,7 @@ def sample_value(meta, raw):
     typ = schema.get("type")
     item = schema.get("items") if typ == "array" else typ
     ok_ids = {str(a.get("id")) for a in meta["allowed"]}
-    if item == "issuelinks":  # выбор задачи (ScriptRunner issue picker): пишется ключом задачи
+    if is_picker(meta):  # выбор задачи (ScriptRunner issue picker): пишется ключом задачи
         vals = raw if isinstance(raw, list) else [raw]
         keys = [issue_key(v) for v in vals]
         if not keys or any(k is None for k in keys):
@@ -1422,7 +1449,7 @@ def extra_value(meta, raw):
     item = schema.get("items") if typ == "array" else typ
 
     def one(v):
-        if item == "issuelinks":  # выбор задачи: только ключ, название Jira не примет («is required»)
+        if is_picker(meta):  # выбор задачи: только ключ, название Jira не примет («is required»)
             key = issue_key(v)
             if key is None:
                 raise CreateError(f"«{one_line(meta['name'], 40)}» — ссылка на задачу: нужен ключ задачи "

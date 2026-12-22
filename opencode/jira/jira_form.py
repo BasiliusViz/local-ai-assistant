@@ -11,8 +11,8 @@ jira_issue_fields, новая задача:
   дальше jira_issue_like.
 """
 
-from jira_create import (SKIP_REQUIRED, CreateError, allowed_projects, find_field, given_project, is_no, needed,
-                         project_ok, sample_value, sprint_values)
+from jira_create import (SKIP_REQUIRED, CreateError, allowed_projects, find_field, given_project, is_no, is_picker,
+                         needed, project_ok, sample_value, sprint_values)
 from jira_tasks import ask_ui, one_line
 
 MAX_FIELDS = 30      # полей в окне выбора; остальные можно вписать своим ответом
@@ -43,9 +43,10 @@ def kind_text(fid, meta, special) -> str:
         return "эпик из списка"
     if fid in (special["sprint"], "fixVersions") or meta["allowed"]:
         return "выбор из списка"
+    if is_picker(meta):
+        return "ссылка на задачу"
     typ = meta["schema"].get("type")
-    return {"number": "число", "date": "дата ГГГГ-ММ-ДД", "datetime": "дата и время", "user": "логин",
-            "issuelinks": "ключ задачи"}.get(typ, "ввести текст")
+    return {"number": "число", "date": "дата ГГГГ-ММ-ДД", "datetime": "дата и время", "user": "логин"}.get(typ, "ввести текст")
 
 
 def now_text(fid, meta, sv, special) -> str:
@@ -92,6 +93,13 @@ def choices(creator, jira, project, fid, meta, special, title) -> tuple:
         return [{"label": n, "description": "SP"} for n in ("1", "2", "3", "5", "8")], False, ""
     if fid == "assignee":
         return [{"label": "Я", "description": "назначить на меня"}], False, "или впишите логин"
+    if is_picker(meta):
+        try:
+            found = creator.picker_values(jira, project, fid)
+        except Exception:
+            found = []
+        return ([{"label": k, "description": n} for k, n in found], many,
+                f"ссылка на задачу — нужен ключ задачи вида {project}-123, не ключ проекта и не название")
     out = []
     for a in meta["allowed"]:
         name = str(a.get("value") or a.get("name") or "").strip()

@@ -182,3 +182,29 @@ def test_project_not_set_is_asked(env, monkeypatch, value):
     assert asked(run(tools, "jira_issue_fields", like="DEVSEC-40"))[0]["header"] == "Поля задачи"
     monkeypatch.setenv("JIRA_WRITE_PROJECTS", "PLAT")
     assert [o["label"] for o in asked(run(tools, "jira_issue_fields"))[0]["options"]] == ["PLAT"]
+
+
+def test_issue_picker_named_project(env, monkeypatch, tmp_path):
+    """Поле «Проект» — ссылка на задачу, в jira_required.json помечено текстовым: ключ проекта не годится."""
+    monkeypatch.setenv("JIRA_REQUIRED_FILE", str(tmp_path / "req.json"))
+    c.save_required("DEVSEC" + c.TEXT_SUFFIX, ["customfield_11801"])
+    pick = meta("customfield_11801", "Проект", True, schema={
+        "type": "issuelinks", "custom": "com.onresolve.jira.groovy.groovyrunner:single-issue-picker-cf"})
+
+    class Picker(LikeJira):
+        def request(self, method, path, body=None, **params):
+            if path == "/rest/api/2/search" and params.get("fields") == "customfield_11801":
+                return {"issues": [{"fields": {"customfield_11801": v}} for v in ("DEVSEC-2", None, {"key": "DEVSEC-1"})]}
+            return super().request(method, path, body, **params)
+
+    fake = Picker(form=OPTIONAL_VERSION + [pick])
+    tools = m.Tools(lambda: fake)
+    out = run(tools, "jira_issue_fields", fields=["Только обязательные"], summary="а", description="б")
+    q = asked(out)[-1]
+    assert [o["label"] for o in q["options"]] == ["DEVSEC-2", "DEVSEC-1"]
+    assert q["options"][0]["description"] == "Шлюз API" and "не ключ проекта" in q["question"]
+    out = run(tools, "jira_issue_draft", summary="а", description="б", extra="Проект=DEVSEC")
+    assert out.startswith("ЧЕРНОВИК НЕ СОБРАН") and "нужен ключ задачи" in out
+    out = run(tools, "jira_issue_draft", summary="а", description="б", extra="Проект=devsec-2")
+    run(tools, "jira_issue_create", draft_id=draft_id(out), project="DEVSEC", summary="а")
+    assert posts(fake)[0]["customfield_11801"] == "DEVSEC-2"
