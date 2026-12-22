@@ -1136,11 +1136,11 @@ class Creator:
         for fid, meta in form.items():
             if meta["required"] and not meta["default"] and fid not in fields and fid not in handled:
                 variants = ", ".join(one_line(a.get("name") or a.get("value"), 30) for a in meta["allowed"][:10])
-                link = is_picker(meta)
+                if is_picker(meta):
+                    missing.append(self.ask_picker(jira, p, fid, meta))
+                    continue
                 missing.append(f"Форма требует поле «{one_line(meta['name'], 40)}»"
                                + (f" (варианты: {variants})" if variants else "")
-                               + (" — это ссылка на задачу, значение — КЛЮЧ задачи (например "
-                                  f"{p}-123), не название" if link else "")
                                + f". Спроси значение и передай в extra: «{fid}=значение» (по id: имена полей бывают одинаковые).")
 
         if missing:
@@ -1203,14 +1203,35 @@ class Creator:
             notes.append(f"прошлые задачи не прочитаны ({one_line(err, 100)})")
             return
         for fid in want:
+            fits = None  # поле-ссылка с известным фильтром: прошлое значение могло под него не подходить
+            if is_picker(form[fid]) and load_filter(project, fid):
+                try:
+                    fits = {k for k, _ in self.picker_values(jira, project, fid)}
+                except Exception:
+                    fits = set()
             for it in res.get("issues") or []:
                 raw = ((it or {}).get("fields") or {}).get(fid) if isinstance(it, dict) else None
                 got = sample_value(form[fid], raw) if raw not in (None, "", []) else None
-                if got:
+                if got and (fits is None or got[1] in fits):
                     fields[fid] = got[0]
                     shown[one_line(form[fid]["name"], 40)] = (f"{got[1]} (как в {it.get('key')}; другое — "
                                                               f"extra «{fid}=значение»)")
                     break
+
+    def ask_picker(self, jira, project, fid, meta) -> str:
+        """Обязательное поле-ссылка не заполнено: сразу показать задачи, которые туда ставят."""
+        name = one_line(meta["name"], 40)
+        try:
+            found = self.picker_values(jira, project, fid)[:12]
+        except Exception:
+            found = []
+        text = (f"Поле «{name}» ({fid}) — это НЕ проект {project}, а ссылка на существующую задачу "
+                "(часто из другого проекта). ")
+        if not found:
+            return text + f"Спроси у пользователя ключ такой задачи и передай в extra: «{fid}=ключ»."
+        q = {"question": f"{name}: какая задача? (можно вписать ключ)", "header": name[:30],
+             "options": [{"label": k, "description": n} for k, n in found]}
+        return text + ask_ui([q], f"Ответ передай в extra: «{fid}=ключ».")
 
     def offer_picks(self, project, picks, other) -> str:
         """Jira назвала фильтр поля-ссылки: показать задачи, которые он пропускает."""
@@ -1540,7 +1561,7 @@ def extra_value(meta, raw):
             key = issue_key(v)
             if key is None:
                 raise CreateError(f"«{one_line(meta['name'], 40)}» — ссылка на задачу: нужен ключ задачи "
-                                  f"(например CPS09-123), а не «{one_line(v, 40)}»")
+                                  f"существующей задачи, а не «{one_line(v, 40)}»")
             return key
         if item == "string":  # текстовое поле: строкой, вариант из списка — его текстом
             low = v.strip().lower()

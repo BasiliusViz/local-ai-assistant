@@ -241,6 +241,8 @@ def test_issue_picker_filter_from_refusal(env, monkeypatch, tmp_path):
 
     out = run(tools, "jira_issue_fields", fields=["Только обязательные"], summary="а", description="б")
     assert [o["label"] for o in asked(out)[-1]["options"]] == ["PROJ-8", "PROJ-7"]
+    out = run(tools, "jira_issue_draft", **args)  # поле забыли: прошлое значение, но только из фильтра
+    assert "Проект: PROJ-8 (как в" in out
     out = run(tools, "jira_issue_draft", extra="Проект=CPS", **args)
     assert out.startswith("ЧЕРНОВИК НЕ СОБРАН") and "подходят: PROJ-7" in out and "PROJ-8" in out
     out = run(tools, "jira_issue_draft", extra="Проект=Платформа", **args)

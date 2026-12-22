@@ -409,7 +409,8 @@ def test_issue_picker_asked_by_key(env):
     fake = FakeJira(form=FORM + [team])
     tools = m.Tools(lambda: fake)
     out = tools.creator.draft(**FULL)
-    assert "Форма требует поле «Проект»" in out and "КЛЮЧ задачи" in out
+    assert "это НЕ проект DEVSEC, а ссылка на существующую задачу" in out and "DEVSEC-123" not in out
+    assert "customfield_11801=ключ" in out
     out = tools.creator.draft(**FULL, extra="customfield_11801=devsec-9")
     assert tools.creator.drafts[draft_id(out)]["fields"]["customfield_11801"] == "DEVSEC-9"
 
