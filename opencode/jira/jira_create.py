@@ -14,7 +14,7 @@ id полей Epic Link / Sprint / Story Points ищутся по названи
 в репозиторий их не пишем. Решения по полям — guides/PLAN-JIRA-CREATE.md.
 
 Переменные (jira.env или environment конфига OpenCode, рядом с JIRA_URL/JIRA_TOKEN):
-    JIRA_CREATE_PROJECT    проект по умолчанию (DEVSEC)
+    JIRA_CREATE_PROJECT    проект по умолчанию (DEVSEC); пусто или * — анкета спросит кнопками
     JIRA_TEAM_GROUP        группа Jira команды — для списка эпиков команды
     JIRA_CREATE_TYPE       тип по умолчанию, иначе Task
     JIRA_CREATE_PRIORITY   приоритет по умолчанию, иначе Medium
@@ -200,6 +200,15 @@ def allowed_projects() -> set:
     return {p.strip().upper() for p in raw.split(",") if p.strip()}
 
 
+def given_project(project="") -> str:
+    """Названный проект или JIRA_CREATE_PROJECT; «*» и там, и там — «не задан, спроси»."""
+    for v in (project, os.getenv("JIRA_CREATE_PROJECT", "")):
+        v = str(v or "").strip().upper()
+        if v and v != ANY_PROJECT:
+            return v
+    return ""
+
+
 def project_ok(project: str, allowed: set) -> bool:
     """Проект разрешён списком: явно или через «*». Пустой список решает вызывающий."""
     return ANY_PROJECT in allowed or project in allowed
@@ -265,7 +274,7 @@ class Creator:
     # ------------------------------------------------------------ общее
 
     def project(self, project="") -> str:
-        p = str(project or os.getenv("JIRA_CREATE_PROJECT", "")).strip().upper()
+        p = given_project(project)
         if not p:
             raise CreateError("проект не задан: назови ключ проекта (DEVSEC) или задай JIRA_CREATE_PROJECT")
         if not PROJECT_RE.match(p):
@@ -734,7 +743,8 @@ class Creator:
         if len(description) > MAX_DESCRIPTION:
             raise CreateError(f"описание длиннее {MAX_DESCRIPTION} символов — сократи")
         like, auto = str(like or "").strip(), False
-        proj = str(project or os.getenv("JIRA_CREATE_PROJECT", "")).strip().upper()
+        proj = given_project(project)
+        project = "" if str(project or "").strip() == ANY_PROJECT else project
         picked = self.picked if not like else None
         if picked and (not proj or proj == picked["project"]):  # анкета новой задачи: образца нет
             proj = project = picked["project"]

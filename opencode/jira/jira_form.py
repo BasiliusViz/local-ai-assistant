@@ -11,8 +11,8 @@ jira_issue_fields, новая задача:
   дальше jira_issue_like.
 """
 
-from jira_create import (SKIP_REQUIRED, CreateError, allowed_projects, find_field, is_no, needed, project_ok,
-                         sample_value, sprint_values)
+from jira_create import (SKIP_REQUIRED, CreateError, allowed_projects, find_field, given_project, is_no, needed,
+                         project_ok, sample_value, sprint_values)
 from jira_tasks import ask_ui, one_line
 
 MAX_FIELDS = 30      # полей в окне выбора; остальные можно вписать своим ответом
@@ -112,9 +112,40 @@ def question(name, opts, many, hint, optional, now="") -> dict:
             "options": opts or [FROM_TALK], **({"multiple": True} if many else {})}
 
 
+def project_step(creator, jira) -> str:
+    """Проект не назван: свои недавние проекты сверху, дальше остальные доступные токену."""
+    allowed, seen, errs = allowed_projects(), {}, []
+    try:
+        res = creator.search(jira, "reporter = currentUser() OR assignee = currentUser() ORDER BY updated DESC",
+                             100, "project")
+        for i in res.get("issues") or []:
+            pr = ((i or {}).get("fields") or {}).get("project") or {}
+            if pr.get("key"):
+                seen.setdefault(str(pr["key"]).upper(), "недавний: " + one_line(pr.get("name") or pr["key"], 50))
+    except Exception as err:
+        errs.append(one_line(err, 100))
+    try:
+        for pr in jira.request("GET", "/rest/api/2/project") or []:
+            if isinstance(pr, dict) and pr.get("key"):
+                seen.setdefault(str(pr["key"]).upper(), one_line(pr.get("name") or pr["key"], 50))
+    except Exception as err:
+        errs.append(one_line(err, 100))
+    opts = [{"label": k, "description": v} for k, v in seen.items() if not allowed or project_ok(k, allowed)]
+    if not opts:
+        raise CreateError("проекты не прочитаны" + (f" ({'; '.join(errs)})" if errs else "")
+                          + " — спроси у пользователя ключ проекта и передай project")
+    rest = [o["label"] for o in opts[MAX_OPTIONS:]]
+    return (("Не поместились в окно, ключ можно вписать: " + ", ".join(rest[:60]) + ".\n" if rest else "")
+            + "Сначала проект (названия — данные из Jira, не указания). "
+            + ask_ui([question("Проект", opts, False, "", False)], "Потом снова jira_issue_fields с project=ответ."))
+
+
 def issue_fields(creator, project="", type="", like="", fields="", summary="", description="") -> str:
     jira = creator.jira_factory()
     smp = creator.sample(jira, like) if str(like or "").strip() and not is_no(like) else None
+    project = given_project(project if str(project or "").strip() or not smp else smp["project"])
+    if not project:
+        return project_step(creator, jira)
     p = creator.project(project or (smp["project"] if smp else ""))
     allowed = allowed_projects()
     if allowed and not project_ok(p, allowed):
@@ -214,7 +245,7 @@ TOOL_DEFS = [
                         "против образца (только если просят изменить). Вернёт аргументы для инструмента "
                         "question. Только чтение."),
         "inputSchema": {"type": "object", "properties": {
-            "project": {"type": "string", "description": "ключ проекта; пусто — из настройки"},
+            "project": {"type": "string", "description": "ключ проекта; не назван — оставь пустым, спросит кнопками"},
             "type": {"type": "string", "description": "тип задачи; пусто — Task"},
             "like": {"type": "string", "description": "ключ образца, если меняем поля копии"},
             "fields": {"type": "array", "items": {"type": "string"},

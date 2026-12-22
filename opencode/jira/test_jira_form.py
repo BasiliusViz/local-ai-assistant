@@ -155,3 +155,30 @@ def test_odd_and_same_names_go_by_id(env):
 def test_write_projects_checked(env, monkeypatch):
     monkeypatch.setenv("JIRA_WRITE_PROJECTS", "PLAT")
     assert "не разрешено" in run(make()[1], "jira_issue_fields")
+
+
+@pytest.mark.parametrize("value", ["", "*"])
+def test_project_not_set_is_asked(env, monkeypatch, value):
+    monkeypatch.setenv("JIRA_CREATE_PROJECT", value)
+    monkeypatch.setenv("JIRA_WRITE_PROJECTS", "*")
+
+    class Many(LikeJira):
+        def request(self, method, path, body=None, **params):
+            if path == "/rest/api/2/project":
+                return [{"key": k, "name": f"Имя {k}"} for k in ["PLAT", "DEVSEC"] + [f"P{n}X" for n in range(15)]]
+            if path == "/rest/api/2/search" and "reporter = currentUser() OR" in params["jql"]:
+                return {"issues": [{"fields": {"project": {"key": "DEVSEC", "name": "Безопасность"}}}]}
+            return super().request(method, path, body, **params)
+
+    fake = Many(form=WIDE)
+    tools = m.Tools(lambda: fake)
+    out = run(tools, "jira_issue_fields", project=value)
+    q, = asked(out)
+    assert q["header"] == "Проект" and [o["label"] for o in q["options"]][:2] == ["DEVSEC", "PLAT"]
+    assert "P14X" in out.split("Сначала проект")[0]  # лишние — текстом
+    assert asked(run(tools, "jira_issue_fields", project="DEVSEC"))[0]["header"] == "Поля задачи"
+    run(tools, "jira_issue_fields", project="DEVSEC", fields=["Только обязательные"], summary="а", description="б")
+    assert "Проект: DEVSEC" in run(tools, "jira_issue_draft", project=value, summary="а", description="б")
+    assert asked(run(tools, "jira_issue_fields", like="DEVSEC-40"))[0]["header"] == "Поля задачи"
+    monkeypatch.setenv("JIRA_WRITE_PROJECTS", "PLAT")
+    assert [o["label"] for o in asked(run(tools, "jira_issue_fields"))[0]["options"]] == ["PLAT"]

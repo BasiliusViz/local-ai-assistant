@@ -17,7 +17,7 @@ notepad opencode\jira\jira.env
 Скрипты переехали из `local\`. Если там остался ваш `local\jira.env` — вместо
 копирования образца: `Move-Item local\jira.env opencode\jira\jira.env`. В файле:
 `JIRA_URL`, `JIRA_TOKEN`, `JIRA_WRITE_PROJECTS=<тестовый проект>`,
-`JIRA_CREATE_PROJECT=<он же>`; при ошибке SSL — `JIRA_CA`. `KB_URL` не задавать.
+`JIRA_CREATE_PROJECT=<он же>` (пусто или `*` — проект спросит окном); при ошибке SSL — `JIRA_CA`. `KB_URL` не задавать.
 
 ## Шаг 2. Доступ к Jira без модели (только чтение)
 
