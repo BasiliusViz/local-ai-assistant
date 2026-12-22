@@ -1408,6 +1408,9 @@ class Creator:
         s = str(value or "").strip()
         if not s:
             return None
+        named = [o for o in options if str(o.get("name", "")).strip().lower() == s.lower()]
+        if len(named) == 1:  # версия может называться «1»: точное имя важнее номера в списке
+            return named[0]
         if is_num(s) and self.last[kind] and 1 <= int(s) <= len(self.last[kind]):
             item = self.last[kind][int(s) - 1]
             ids = {str(o.get("id")) for o in options}

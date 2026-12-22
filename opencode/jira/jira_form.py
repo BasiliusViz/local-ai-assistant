@@ -17,7 +17,7 @@ from jira_create import (SKIP_REQUIRED, CreateError, allowed_projects, find_fiel
                          is_picker, is_user, load_required, needed, project_ok, sample_value, sprint_values)
 from jira_tasks import ask_ui, one_line
 
-MAX_FIELDS = 30      # полей в окне выбора; остальные можно вписать своим ответом
+MAX_FIELDS = 45      # полей в окне выбора; остальные можно вписать своим ответом
 MAX_OPTIONS = 16     # вариантов в вопросе; остальные — вписать (в CPS09: 13 типов и версий, 14 стримов)
 # не спрашиваем: вложения и связи скрипт при создании не пишет, журнал работ и родителя ставит Jira;
 # для объектов Insight/Assets формат записи не проверен
@@ -255,10 +255,13 @@ def first_step(form, names, special, smp, sv, t, again, with_epic=False) -> str:
     top.append({"label": "Все поля", "description": "спросить каждое поле формы"})
     more = [o["label"] for o in opts[MAX_FIELDS - len(top):]]
     opts = top + opts
-    q = {"question": (f"Какие поля поменять? Остальные — как в {smp['key']}" if smp
-                      else "Какие поля заполняем? Обязательные спрошу в любом случае"),
-         "header": "Поля задачи", "multiple": True, "options": opts[:MAX_FIELDS]}
     must = [names[f] for f in names if needed(form, f) or (with_epic and f == special["epic"])]
+    # пользователь видит только окно: обязательные и не поместившиеся — в самом вопросе
+    tail = "" if smp else ". Спрошу в любом случае: " + ", ".join(["Название", "Описание", *must])
+    tail += ". Не поместились, можно вписать: " + ", ".join(more) if more else ""
+    q = {"question": (f"Какие поля поменять? Остальные — как в {smp['key']}" if smp
+                      else "Какие ещё поля заполняем?") + tail,
+         "header": "Поля задачи", "multiple": True, "options": opts[:MAX_FIELDS]}
     head = "" if smp else ("Обязательные: Название, Описание" + "".join(f", {x}" for x in must) + ".\n")
     if more:
         head += "Не поместились в окно, можно вписать: " + ", ".join(more) + ".\n"

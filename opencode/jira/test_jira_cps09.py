@@ -76,6 +76,7 @@ def test_dev_task_with_old_refusals_asks_epic_not_project(env):
     fake, tools = make(DEV)
     first = run(tools, "jira_issue_fields")
     assert must(first) == ["Название", "Описание", "Fix Version/s", "Epic Link"]
+    assert "Спрошу в любом случае: Название, Описание, Fix Version/s, Epic Link" in asked(first)[0]["question"]
     names = [o["label"] for o in asked(first)[0]["options"]]
     assert not {"Attachment", "Linked Issues", "Log Work", "Область проблемы"} & set(names)
     out = run(tools, "jira_issue_fields", fields=["Только обязательные"], **TEXT)
@@ -203,9 +204,23 @@ def test_all_fields_and_show_draft_between_windows(env):
 
 
 def test_wide_form_drops_no_field_silently(env):
-    extra = [field(f"customfield_2{n:04}", f"Поле {n}", "string") for n in range(40)]
+    extra = [field(f"customfield_2{n:04}", f"Поле {n}", "string") for n in range(60)]
     _, tools = make(DEV + extra)
     out = run(tools, "jira_issue_fields")
     shown = [o["label"] for o in asked(out)[0]["options"]]
     rest = re.search(r"можно вписать: (.*)\.", out).group(1).split(", ")
-    assert len(shown) == 30 and {f"Поле {n}" for n in range(40)} <= set(shown) | set(rest)
+    assert len(shown) == 45 and {f"Поле {n}" for n in range(60)} <= set(shown) | set(rest)
+
+
+def test_version_named_like_a_number(env):
+    """Версия называется «1», а в списке она вторая: ответ «1» — это имя, а не номер строки."""
+    fake, tools = make(DEV)
+    old = fake.request
+    fake.request = lambda method, path, body=None, **p: (
+        [{"id": "7", "name": "18.5"}, {"id": "9", "name": "1"}] if path.endswith("/versions")
+        else old(method, path, body, **p))
+    assert by_header(asked(run(tools, "jira_issue_fields", fields=["Только обязательные"], **TEXT)))[
+        "Fix Version/s"] == ["18.5", "1"]
+    tools.creator.versions("DEVSEC")
+    f = sent(tools, fake, run(tools, "jira_issue_draft", extra="Fix Version/s=1", **TEXT))
+    assert f["fixVersions"] == [{"id": "9"}]
