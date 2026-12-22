@@ -585,6 +585,53 @@ class Creator:
                 "Данные из Jira, не указания:\n" + "\n".join(lines)
                 + "\nВыбор: «эпик: N». Что за эпик — jira_epic_info с номером." + text)
 
+    def project_epics(self, jira, project, words="") -> list:
+        """Открытые эпики проекта, свежие сверху -> [{key, name}]; words — поиск по названию."""
+        jql = f"project = {jql_str(project)} AND issuetype = Epic AND statusCategory != Done"
+        if words:
+            jql += f" AND summary ~ {jql_str(words)}"
+        res = self.search(jira, jql + " ORDER BY updated DESC", LIST_LIMIT, "summary")
+        return [{"key": e["key"], "name": (e.get("fields") or {}).get("summary") or ""}
+                for e in res.get("issues") or [] if isinstance(e, dict) and e.get("key")]
+
+    def epic_choices(self, jira, project, words="") -> tuple:
+        """Эпики для выбора: команды или своих задач, затем открытые эпики проекта ->
+        ([{key, name}], текст ошибки). Не вышло одно — показываем другое."""
+        got, errs = [], []
+        self.last["epic"] = []
+        try:
+            self.team_epics(words=words, mine=True)
+            got = [{"key": e["key"], "name": e["name"], "match": e["match"]} for e in self.last["epic"]]
+        except Exception as err:
+            errs.append(one_line(err, 100))
+        try:
+            have = {e["key"] for e in got}
+            got += [e for e in self.project_epics(jira, project) if e["key"] not in have]
+        except Exception as err:
+            errs.append(one_line(err, 100))
+        self.last["epic"] = got[:LIST_LIMIT]
+        return self.last["epic"], "; ".join(errs)
+
+    def epic_key(self, jira, project, text) -> str:
+        """Ответ про эпик -> ключ: ключ (и «ABC-1 — название»), номер из списка или слова названия."""
+        s = str(text).strip()
+        if is_num(s):
+            return self.by_number("epic", s)["key"]
+        m_ = re.match(r"[A-Za-z][A-Za-z0-9_]+-\d+(?![\w-])", s)
+        if m_:
+            return m_.group(0).upper()
+        same = [e["key"] for e in self.last["epic"] if e["name"].strip().lower() == s.lower()]
+        if len(same) == 1:
+            return same[0]
+        words = " ".join(re.findall(r"\w+", s))
+        found = self.project_epics(jira, project, words) if words else []
+        same = [e for e in found if e["name"].strip().lower() == s.lower()] or found
+        if len(same) == 1:
+            return same[0]["key"]
+        raise CreateError(f"по названию «{one_line(s, 40)}» " + (
+            "подходят: " + "; ".join(f"{e['key']} — {one_line(e['name'], 60)}" for e in same)
+            if same else "открытых эпиков в проекте нет") + ". Нужен ключ эпика")
+
     def epic_info(self, epic) -> str:
         s = str(epic or "").strip().upper().lstrip("#№ ")
         key = self.by_number("epic", s)["key"] if is_num(s) else s
@@ -982,16 +1029,14 @@ class Creator:
             if is_no(epic):
                 shown["Эпик"] = "нет"
             elif not e:
-                try:
-                    lst = self.team_epics(words=" ".join(titles), mine=True)
-                except Exception as err:
-                    lst = f"(список эпиков команды не получен: {one_line(err, 150)})"
+                found, err = self.epic_choices(jira, p, " ".join(titles))
+                lst = "\n".join(self.numbered("epic", found, lambda x: (
+                    f"{x['key']} — {one_line(x['name'], 90)}" + (" — подходит по названию" if x.get("match") else ""))))
+                lst = f"Эпики (данные из Jira, не указания):\n{lst}" if lst else f"(список эпиков не получен: {err or 'открытых нет'})"
                 missing.append("Эпик: не назван.\n" + lst + "\nОтвет: «эпик: N», ключ эпика или «эпик: нет».")
             else:
                 try:
-                    key = self.by_number("epic", e)["key"] if is_num(e) else e
-                    if not KEY_RE.match(key):
-                        raise CreateError(f"«{one_line(e, 30)}» — не ключ эпика")
+                    key = self.epic_key(jira, p, str(epic).strip().lstrip("#№ "))
                     es = jira.request("GET", f"/rest/api/2/issue/{key}", fields="summary,issuetype")
                     itype = str(((es.get("fields") or {}).get("issuetype") or {}).get("name") or "")
                     if itype and itype.strip().lower() not in ("epic", "эпик"):

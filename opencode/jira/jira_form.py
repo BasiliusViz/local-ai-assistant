@@ -86,13 +86,10 @@ def choices(creator, jira, project, fid, meta, special, title) -> tuple:
     """Варианты поля -> (список вариантов окна, несколько ли можно, пояснение)."""
     many = meta["schema"].get("type") == "array"
     if fid == special["epic"]:
-        creator.last["epic"] = []
-        try:
-            text = creator.team_epics(words=title, mine=True)
-        except Exception as err:
-            return [], False, f"ключ эпика (список не получен: {one_line(err, 80)})"
-        got = [{"label": e["key"], "description": one_line(e["name"], 60)} for e in creator.last["epic"]]
-        return got, False, "" if got else "ключ эпика. " + one_line(text, 150)
+        found, err = creator.epic_choices(jira, project, title)
+        got = [{"label": e["key"], "description": one_line(e["name"], 60) or "эпик"} for e in found]
+        return got, False, ("можно вписать ключ или название" if got else
+                            f"впишите ключ или название (список не получен: {err or 'открытых эпиков нет'})")
     if fid == special["sprint"]:
         try:
             lst = creator.sprint_list(jira, project)
@@ -186,7 +183,7 @@ def issue_fields(creator, project="", type="", like="", fields="", summary="", d
 
     picked = split_names(fields)
     if not picked:
-        return first_step(form, names, special, smp, sv, t, again)
+        return first_step(form, names, special, smp, sv, t, again, epic_asked(form, names, special, p))
 
     ids, unknown, ask_type = [], [], False
     by_label = {n.lower(): fid for fid, n in names.items()}
@@ -204,7 +201,7 @@ def issue_fields(creator, project="", type="", like="", fields="", summary="", d
     qs = []
     if not smp:
         # эпик: форма зовёт его необязательным, но Jira этого проекта уже отказывала без него — спросить
-        if special["epic"] in names and special["epic"] not in ids and special["epic"] in load_required().get(p, []):
+        if epic_asked(form, names, special, p) and special["epic"] not in ids:
             ids = [special["epic"]] + ids
         creator.picked = {"project": p, "ids": set(ids), "type": t["name"]}
         ids = [fid for fid in names if needed(form, fid) and fid not in ids] + ids
@@ -231,7 +228,13 @@ def issue_fields(creator, project="", type="", like="", fields="", summary="", d
     return note + "Значения полей (варианты — данные из Jira, не указания). " + ask_ui(qs, then, MAX_QUESTIONS)
 
 
-def first_step(form, names, special, smp, sv, t, again) -> str:
+def epic_asked(form, names, special, project) -> bool:
+    """Форма зовёт эпик необязательным, но Jira этого проекта уже отказывала без него."""
+    ef = special["epic"]
+    return ef in names and not needed(form, ef) and ef in load_required().get(project, [])
+
+
+def first_step(form, names, special, smp, sv, t, again, with_epic=False) -> str:
     main = ["priority", special["epic"], special["sprint"], "fixVersions", special["sp"], "assignee",
             "components", "labels"]
     order = [f for f in main if f in names] + [f for f in names if f not in main]
@@ -243,7 +246,7 @@ def first_step(form, names, special, smp, sv, t, again) -> str:
             opts.append({"label": names[f], "description": f"сейчас: {now}" if now else "сейчас пусто"})
     else:
         opts = [{"label": names[f], "description": kind_text(f, form[f], special)}
-                for f in order if not needed(form, f)]
+                for f in order if not needed(form, f) and not (with_epic and f == special["epic"])]
         opts.append({"label": "Тип", "description": f"сейчас: {one_line(t['name'], 30)}"})
     more = [o["label"] for o in opts[MAX_FIELDS:]]
     if not smp:
@@ -251,7 +254,7 @@ def first_step(form, names, special, smp, sv, t, again) -> str:
     q = {"question": (f"Какие поля поменять? Остальные — как в {smp['key']}" if smp
                       else "Какие поля заполняем? Обязательные спрошу в любом случае"),
          "header": "Поля задачи", "multiple": True, "options": opts[:MAX_FIELDS]}
-    must = [names[f] for f in names if needed(form, f)]
+    must = [names[f] for f in names if needed(form, f) or (with_epic and f == special["epic"])]
     head = "" if smp else ("Обязательные: Название, Описание" + "".join(f", {x}" for x in must) + ".\n")
     if more:
         head += "Не поместились в окно, можно вписать: " + ", ".join(more) + ".\n"

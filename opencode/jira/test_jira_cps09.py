@@ -75,7 +75,7 @@ def test_dev_task_with_old_refusals_asks_epic_not_project(env):
     c.save_required("DEVSEC" + c.TEXT_SUFFIX, [PROJ])
     fake, tools = make(DEV)
     first = run(tools, "jira_issue_fields")
-    assert must(first) == ["Название", "Описание", "Fix Version/s"]
+    assert must(first) == ["Название", "Описание", "Fix Version/s", "Epic Link"]
     names = [o["label"] for o in asked(first)[0]["options"]]
     assert not {"Attachment", "Linked Issues", "Log Work", "Область проблемы"} & set(names)
     out = run(tools, "jira_issue_fields", fields=["Только обязательные"], **TEXT)
@@ -155,16 +155,28 @@ def test_epics_from_own_tasks_without_team_group(env, monkeypatch):
     monkeypatch.delenv("JIRA_TEAM_GROUP")
     fake, tools = make(DEV)
     old = fake.request
+    mine = [{"key": "DEVSEC-10", "fields": {EF: "DEVSEC-1", "updated": "2026-12-20T10:00"}}]
 
     def request(method, path, body=None, **params):
         jql = str(params.get("jql"))
         if "is not EMPTY" in jql:
             assert "currentUser()" in jql and "membersOf" not in jql
-            return {"issues": [{"key": "DEVSEC-10", "fields": {EF: "DEVSEC-2", "updated": "2026-12-20T10:00"}}]}
+            return {"issues": mine}
+        if "issuetype = Epic" in jql:
+            hit = [("DEVSEC-2", "Шлюз API"), ("DEVSEC-1", "Ротация секретов в Vault")]
+            return {"issues": [{"key": k, "fields": {"summary": n}} for k, n in hit
+                               if "summary ~" not in jql or n.split()[0] in jql]}
         return old(method, path, body, **params)
 
     fake.request = request
     qs = by_header(asked(run(tools, "jira_issue_fields", fields=["Epic Link"], **TEXT)))
-    assert qs["Epic Link"] == ["DEVSEC-2", "Нет"]
-    assert "Эпики (ваши задачи за 90 дней)" in run(tools, "jira_issue_draft", extra="Fix Version/s=18.5",
-                                                   epic="", **TEXT)
+    assert qs["Epic Link"] == ["DEVSEC-1", "DEVSEC-2", "Нет"]  # сначала из своих задач, потом проекта
+    mine.clear()  # в своих задачах эпиков нет — остаются эпики проекта, а не голый «ключ эпика»
+    qs = by_header(asked(run(tools, "jira_issue_fields", fields=["Epic Link"], **TEXT)))
+    assert qs["Epic Link"] == ["DEVSEC-2", "DEVSEC-1", "Нет"]
+    assert "2. DEVSEC-1 — Ротация" in run(tools, "jira_issue_draft", extra="Fix Version/s=18.5", **TEXT)
+    for answer in ("Шлюз API", "Шлюз", "devsec-2", "DEVSEC-2 — Шлюз API", "1"):
+        out = run(tools, "jira_issue_draft", extra=f"Fix Version/s=18.5; Epic Link={answer}", **TEXT)
+        assert "Эпик: DEVSEC-2" in out, (answer, out)
+    assert "открытых эпиков в проекте нет" in run(
+        tools, "jira_issue_draft", extra="Fix Version/s=18.5; Epic Link=Чужое", **TEXT)
