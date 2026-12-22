@@ -13,12 +13,16 @@ jira_issue_fields, новая задача:
 
 import re
 
-from jira_create import (SKIP_REQUIRED, CreateError, allowed_projects, find_field, given_project, is_no, is_picker,
-                         needed, project_ok, sample_value, sprint_values)
+from jira_create import (SKIP_REQUIRED, CreateError, allowed_projects, find_field, given_project, is_auto, is_no,
+                         is_picker, is_user, load_required, needed, project_ok, sample_value, sprint_values)
 from jira_tasks import ask_ui, one_line
 
 MAX_FIELDS = 30      # полей в окне выбора; остальные можно вписать своим ответом
-MAX_OPTIONS = 12     # вариантов в вопросе; остальные — вписать
+MAX_OPTIONS = 16     # вариантов в вопросе; остальные — вписать (в CPS09: 13 типов и версий, 14 стримов)
+# не спрашиваем: вложения и связи скрипт при создании не пишет, журнал работ и родителя ставит Jira;
+# для объектов Insight/Assets формат записи не проверен
+NOT_ASKED = {"attachment", "issuelinks", "worklog", "parent"}
+NOT_ASKED_CUSTOM = "rlabs-customfield"
 MAX_QUESTIONS = 4    # вопросов в одном окне: аргументы пишет модель, длинные она режет
 FROM_TALK = {"label": "Из разговора", "description": "взять из того, что уже сказано"}
 BY_MODEL = {"label": "Составь сам", "description": "модель напишет по названию"}
@@ -39,6 +43,11 @@ def labels(form) -> dict:
             for fid, n in zip(form, names)}
 
 
+def not_asked(fid, meta) -> bool:
+    return (fid in SKIP_REQUIRED or fid in NOT_ASKED or is_auto(meta)
+            or (NOT_ASKED_CUSTOM in str(meta["schema"].get("custom") or "") and not needed({fid: meta}, fid)))
+
+
 def kind_text(fid, meta, special) -> str:
     if fid == special["epic"]:
         return "эпик из списка"
@@ -46,14 +55,18 @@ def kind_text(fid, meta, special) -> str:
         return "выбор из списка"
     if is_picker(meta):
         return "ссылка на задачу"
+    if is_user(meta):
+        return "логин"
     typ = meta["schema"].get("type")
-    return {"number": "число", "date": "дата ГГГГ-ММ-ДД", "datetime": "дата и время", "user": "логин"}.get(typ, "ввести текст")
+    if typ == "timetracking":
+        return "оценка времени: 4h 30m, 2d"
+    return {"number": "число", "date": "дата ГГГГ-ММ-ДД", "datetime": "дата ГГГГ-ММ-ДД ЧЧ:ММ"}.get(typ, "ввести текст")
 
 
 def now_text(fid, meta, sv, special) -> str:
     """Значение поля у образца для показа; пусто — поле не заполнено."""
     raw = sv.get(fid)
-    if raw in (None, "", []):
+    if raw in (None, "", [], {}):
         return ""
     if fid == special["sprint"]:
         return ", ".join(one_line(s["name"], 40) for s in sprint_values(raw)[-1:])
@@ -75,7 +88,7 @@ def choices(creator, jira, project, fid, meta, special, title) -> tuple:
     if fid == special["epic"]:
         creator.last["epic"] = []
         try:
-            text = creator.team_epics(words=title)
+            text = creator.team_epics(words=title, mine=True)
         except Exception as err:
             return [], False, f"ключ эпика (список не получен: {one_line(err, 80)})"
         got = [{"label": e["key"], "description": one_line(e["name"], 60)} for e in creator.last["epic"]]
@@ -92,8 +105,8 @@ def choices(creator, jira, project, fid, meta, special, title) -> tuple:
                 for v in creator.version_list(jira, project)], False, ""
     if fid == special["sp"]:
         return [{"label": n, "description": "SP"} for n in ("1", "2", "3", "5", "8")], False, ""
-    if fid == "assignee":
-        return [{"label": "Я", "description": "назначить на меня"}], False, "или впишите логин"
+    if is_user(meta):
+        return [{"label": "Я", "description": "назначить на меня"}], many, "или впишите логин"
     if is_picker(meta):
         try:
             found = creator.picker_values(jira, project, fid)
@@ -168,8 +181,7 @@ def issue_fields(creator, project="", type="", like="", fields="", summary="", d
             f"Потом снова jira_issue_fields с project={p} и type=ответ.")
     form = creator.form(jira, p, t["id"])
     special = {k: creator.field_id(jira, k) for k in ("epic", "sprint", "sp")}
-    skip = SKIP_REQUIRED | {"attachment", "issuelinks"}
-    names = labels({fid: m for fid, m in form.items() if fid not in skip})
+    names = labels({fid: m for fid, m in form.items() if not not_asked(fid, m)})
     again = f"project={p}, type={t['name']}"
 
     picked = split_names(fields)
@@ -191,7 +203,10 @@ def issue_fields(creator, project="", type="", like="", fields="", summary="", d
             unknown.append(name)
     qs = []
     if not smp:
-        creator.picked = {"project": p, "ids": set(ids)}
+        # эпик: форма зовёт его необязательным, но Jira этого проекта уже отказывала без него — спросить
+        if special["epic"] in names and special["epic"] not in ids and special["epic"] in load_required().get(p, []):
+            ids = [special["epic"]] + ids
+        creator.picked = {"project": p, "ids": set(ids), "type": t["name"]}
         ids = [fid for fid in names if needed(form, fid) and fid not in ids] + ids
         if not str(summary or "").strip():
             qs.append(question("Название", [FROM_TALK], False, "", False))

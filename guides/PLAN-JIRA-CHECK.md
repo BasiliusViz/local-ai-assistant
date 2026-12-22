@@ -10,11 +10,29 @@
 - `customfield_11801` «Проект» — ScriptRunner single-issue-picker, не проект Jira. Принимает только
   `project = proj and type = Project and status != Done`; читается объектом `{id, key}`.
   Пользователь: поле необязательное, команда его не заполняет. Скрипт его всё равно требовал —
-  причина не установлена (форма, запомненный отказ или старый код в памяти OpenCode).
+  в форме оно необязательное у всех 16 типов; требовали старые записи `~/.local-ai/jira_required.json`
+  на весь проект (`CPS09: customfield_10101, customfield_11801`), новый код их обязательными не считает.
 - На живой Jira работают «мои задачи», анкета до черновика. Ни одна задача ещё не создана.
   Спрашивал ли OpenCode разрешение перед записью — пользователь не ответил, проверить первым.
 
-## Шаги
+## Отчёт CPS09 (22.12.2026): что обязательно
+
+Jira 9.12.2, 16 типов, типа Task нет — анкета спросит тип. Название и описание — у всех.
+
+| Тип | Ещё обязательно |
+|---|---|
+| Story, Bug, Test, Investigation, Misc, Dev-Task, Doc-task, UI/UX-task, подзадачи | Fix Version/s |
+| Epic | Fix Version/s, Epic Name |
+| Merge | Fix Version/s, Destination Branch, Original Branch |
+| Sup-Task | Component/s (Fix Version/s в форме нет) |
+| Release | Fix Version/s, Завершение RTM (План), Завершение планирования (План) |
+| Duty | Fix Version/s, Начало дежурства, Окончание дежурства |
+
+Epic Link форма обязательным не называет, но Jira без него уже отказывала, и на деле он есть у всех
+Dev-Task: анкета его спрашивает. Правка по отчёту сделана, формы CPS09 — `test_jira_cps09.py`.
+«Область проблемы» (Insight, customfield_11914) не спрашивается: формат записи не проверен.
+
+## Шаги (1–3 сделаны, дальше 4)
 
 1. Отчёт (только чтение, без значений): `py -3 opencode\jira\jira_audit.py CPS09` -> прислать
    `opencode/jira/jira_audit_CPS09.txt`.

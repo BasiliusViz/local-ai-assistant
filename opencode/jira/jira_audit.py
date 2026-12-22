@@ -24,7 +24,7 @@ from jira_tasks import one_line  # noqa: E402
 RECENT = 100
 WRITE_TOOLS = ("comment_send", "bulk_comment_send", "issue_create", "split_create", "issue_edit")
 KNOWN = {"string", "number", "date", "datetime", "user", "option", "option-with-child", "version", "component",
-         "priority", "issuelinks"}
+         "priority", "issuelinks", "timetracking"}
 
 
 def how(fid, meta, special) -> str:
@@ -32,6 +32,8 @@ def how(fid, meta, special) -> str:
     s = meta["schema"]
     if fid in c.SKIP_REQUIRED:
         return "свой аргумент"
+    if jira_form.not_asked(fid, meta):
+        return "не спрашивает"
     text = jira_form.kind_text(fid, meta, special)
     item = s.get("items") if s.get("type") == "array" else s.get("type")
     if fid in special.values() or c.is_picker(meta) or item in KNOWN:
