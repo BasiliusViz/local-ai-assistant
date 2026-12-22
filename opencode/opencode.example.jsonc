@@ -72,7 +72,10 @@
       "command": ["py", "-3", "C:/ПУТЬ/LOCAL-AI/opencode/jira/jira_comment_mcp.py"],
       "enabled": true,
       // 3 минуты: пачка в 20–30 задач создаётся по одной
-      "timeout": 180000
+      "timeout": 180000,
+      // OpenCode 2.x по умолчанию прячет MCP за Code Mode: модель пишет код вызова и ошибается
+      // («Unknown tool 'tools.jira.…'»). false — обычные прямые вызовы. В 1.x строку убрать.
+      "codemode": false
     },
     // MCP сервера LOCAL-AI — пока не используем, включить, когда понадобятся:
     // "kb":         { "type": "remote", "url": "http://АДРЕС-СЕРВЕРА:8010/mcp", "enabled": true },
