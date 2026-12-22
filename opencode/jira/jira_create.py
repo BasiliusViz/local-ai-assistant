@@ -239,7 +239,7 @@ def required_path() -> Path:
 
 def load_required() -> dict:
     """Поля, которые Jira потребовала при создании, хотя форма их обязательными не называла
-    (валидатор workflow): {проект: [id поля]}. Файл переживает перезапуск MCP."""
+    (валидатор workflow): {проект/id типа: [id поля]}. Файл переживает перезапуск MCP."""
     try:
         data = json.loads(required_path().read_text(encoding="utf-8"))
         return {str(k): [str(x) for x in v] for k, v in data.items() if isinstance(v, list)}
@@ -700,7 +700,9 @@ class Creator:
             except Exception:
                 self.old_createmeta(jira, project)
             known = load_required()
-            for fid in known.get(project, []):  # Jira требовала их раньше
+            # обязательность — для пары «проект/тип»: у другого типа поле может быть не нужно.
+            # Старые записи по одному проекту не читаем: Jira откажет — запомнится заново
+            for fid in known.get(f"{project}/{type_id}", []):  # Jira требовала их раньше
                 meta = (self.forms.get((project, type_id)) or {}).get(fid)
                 if meta:
                     meta["required"], meta["default"] = True, False
@@ -749,7 +751,7 @@ class Creator:
                 out.append(f"{fid}: {one_line(msg, 120)} — этого поля нет в форме создания, через API "
                            "его не заполнить: создайте задачу в браузере или попросите админа Jira")
         if learned:
-            save_required(form_key[0], learned)
+            save_required("/".join(form_key), learned)
         if texts:
             save_required(form_key[0] + TEXT_SUFFIX, texts)
         if stuck:

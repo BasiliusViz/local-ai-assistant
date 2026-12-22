@@ -254,3 +254,12 @@ def test_refused_filter():
     assert c.refused_filter("x does not fit filter query: 'project = A order by key'.") == "project = A"
     assert c.refused_filter("x does not fit filter query: project = A AND type = \"B C\"") == 'project = A AND type = "B C"'
     assert c.refused_filter("No issue with the key: CPS09") == ""
+
+
+def test_learned_required_only_for_its_type(env, monkeypatch, tmp_path):
+    monkeypatch.setenv("JIRA_REQUIRED_FILE", str(tmp_path / "req.json"))
+    c.save_required("DEVSEC", ["customfield_9"])  # старая запись на весь проект — не действует
+    c.save_required("DEVSEC/10", ["customfield_7"])
+    _, tools = make()
+    must = [run(tools, "jira_issue_fields", type=t).split("Обязательные:")[1].split("\n")[0] for t in ("Task", "Story")]
+    assert "Стрим" in must[0] and "Стрим" not in must[1] and "Заметка" not in must[0]
