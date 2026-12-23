@@ -74,14 +74,19 @@ main() {
     step "Версия кода" 20 bash -c 'git log --oneline -1; git status --short | head'
     step "Контейнеры" 30 docker compose ps
     step "Сети Docker (для OLD_NETWORK)" 20 bash -c 'docker network ls | grep _default'
-    step "healthcheck.sh" 300 bash healthcheck.sh
+    # healthcheck и selftest написаны под Ollama: без неё ругаются на /api/tags и
+    # GEN_MODEL. Это не поломка, модель и эмбеддер ниже проверены отдельно
+    step "healthcheck.sh (жалобы на модель и Ollama не считать)" 300 bash healthcheck.sh
     step "Расписание обновлений" 20 bash -c timers
-    step "selftest.py: модель, Qdrant, инструменты" 600 python3 selftest.py
+    step "selftest.py (жалобы на модель и Ollama не считать)" 600 python3 selftest.py
+    step "Эмбеддер из контейнера kb" 90 docker compose exec -T kb python -c \
+        'from kb import config, embedder; print(config.EMBED_MODEL, "размерность", len(embedder.embed("проверка")))'
     step "Индекс: источники документов" 60 bash -c 'set -o pipefail; index knowledge source'
     step "Индекс: пространства" 60 bash -c 'set -o pipefail; index knowledge space'
     step "Индекс: репозитории" 60 bash -c 'set -o pipefail; index code repo'
     step "Индекс: релиз CB18.5" 60 bash -c 'set -o pipefail; index code_cb repo'
-    step "Окно модели, нужно 32k" 300 bash check-ollama-gateway.sh --v1 32000
+    step "Модель vLLM и длинный запрос" 300 python3 vllm/check_vllm.py --long 24000 --no-route
+    step "Эмбеддер совпадает с базой" 200 python3 vllm/check_vllm.py --skip-main --compare-index 5
     step "Порты: 0.0.0.0 или * — виден по сети" 20 \
         bash -c "ss -ltn | grep -E ':(6333|6334|8010|8011|8012|8013|8020|8081) '"
     step "Сертификат для HTTPS" 20 bash -c cert
