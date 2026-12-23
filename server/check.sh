@@ -45,6 +45,30 @@ timers() {
 }
 export -f timers
 
+# Есть ли сертификат для HTTPS. Закрытый ключ не читаем, только его наличие.
+# Нет сертификата — не ошибка: сейчас всё работает по HTTP
+cert() {
+    local dir f found=0
+    dir=$(sed -n 's/^WEBUI_CERT_DIR=//p' .env 2>/dev/null | tail -1 | tr -d "\r\"'")
+    dir=${dir:-data/webui-cert}
+    grep -E '^WEBUI_(MODE|ORIGIN)=' .env 2>/dev/null
+    echo "папка: $dir"
+    if [ -d "$dir" ] && [ ! -r "$dir" ]; then echo "нет прав на чтение, повторить через sudo"; return 1; fi
+    for f in "$dir"/*.crt "$dir"/*.pem "$dir"/*.cer; do
+        [ -f "$f" ] || continue
+        grep -q 'BEGIN CERTIFICATE' "$f" || continue
+        found=1
+        echo "сертификат: $f"
+        openssl x509 -in "$f" -noout -subject -issuer -enddate
+        openssl x509 -in "$f" -noout -text | grep -A1 'Subject Alternative Name' | tail -1
+        openssl x509 -in "$f" -noout -checkend 0 >/dev/null || echo "СРОК ИСТЁК"
+    done
+    ls "$dir"/*.key >/dev/null 2>&1 && echo "файл ключа есть"
+    [ "$found" = 1 ] || echo "сертификата нет — доступ только по HTTP"
+    return 0
+}
+export -f cert
+
 main() {
     echo "Проверка сервера $(date '+%F %T')"
     step "Версия кода" 20 bash -c 'git log --oneline -1; git status --short | head'
@@ -60,6 +84,7 @@ main() {
     step "Окно модели, нужно 32k" 300 bash check-ollama-gateway.sh --v1 32000
     step "Порты: 0.0.0.0 или * — виден по сети" 20 \
         bash -c "ss -ltn | grep -E ':(6333|6334|8010|8011|8012|8013|8020|8081) '"
+    step "Сертификат для HTTPS" 20 bash -c cert
     if [ -f server/.env ]; then
         step "Вход gate" 250 bash server/gate/check-gate.sh
     else

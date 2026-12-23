@@ -96,11 +96,18 @@ def known_values(field_name: str) -> list[str]:
 # документации возвращал бы вперемешку регламенты, тикеты и уязвимости, и на
 # вопрос про Jira модель получала бы ответ из Confluence.
 OWN_TOOL_SOURCES = ("jira", "dojo")
+# Эти kb_search не отдаёт никогда, даже по source_filter: находки DefectDojo
+# видит только AppSec, у dojo_findings свой порт и свой токен (server/gate)
+CLOSED_SOURCES = ("dojo",)
 
 
-def _build_filter(source: str | None, space: str | None) -> models.Filter | None:
+def _build_filter(source: str | None, space: str | None) -> models.Filter:
     must = []
-    must_not = []
+    must_not = [
+        models.FieldCondition(
+            key="source", match=models.MatchAny(any=list(CLOSED_SOURCES))
+        )
+    ]
     if source:
         must.append(
             models.FieldCondition(key="source", match=models.MatchValue(value=source))
@@ -115,8 +122,6 @@ def _build_filter(source: str | None, space: str | None) -> models.Filter | None
         must.append(
             models.FieldCondition(key="space", match=models.MatchValue(value=space))
         )
-    if not must and not must_not:
-        return None
     return models.Filter(must=must, must_not=must_not)
 
 
@@ -251,6 +256,10 @@ def search(
 
     # Фильтры проверяем заранее: пустой ответ из-за опечатки в источнике
     # неотличим от «ничего не нашлось», а это разные проблемы.
+    if source in CLOSED_SOURCES:
+        raise SearchError(
+            f"Источник '{source}' через kb_search недоступен: у него свой инструмент."
+        )
     if source:
         available = known_values("source")
         if available and source not in available:
