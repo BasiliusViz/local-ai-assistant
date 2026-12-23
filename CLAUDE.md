@@ -188,6 +188,9 @@ Obsidian — только тесты, `guides/PLAN-CB-GRAPH.md`).
 
 ## Следующий шаг
 
+Серверная часть и агенты (субагенты OpenCode): порядок и проверки — `guides/PLAN-SERVER.md`. Новый код — только в `server/`
+(модель через `/v1`), старый `kb/` не правим и не импортируем.
+
 Jira из Continue (`opencode/jira/`, 07.12.2026): на тестовой Jira проверены мои задачи,
 комментарии, подзадачи, `JIRA_WRITE_PROJECTS: "*"`, задачи по образцу
 (`jira_issue_like`: модель пропускала необязательный `like` у `jira_issue_draft`;

@@ -1,4 +1,5 @@
-> Рабочие команды (OpenCode + Jira) — `opencode/COMMANDS.md`, vLLM — `vllm/COMMANDS.md`.
+> Рабочие команды (OpenCode + Jira) — `opencode/COMMANDS.md`, vLLM — `vllm/COMMANDS.md`,
+> новая серверная часть — `server/COMMANDS.md`.
 > Ниже — сервер и прежние проверки через Continue (сейчас не используется).
 
 # Jira: ответы ещё вдвое короче

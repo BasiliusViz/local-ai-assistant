@@ -1,0 +1,35 @@
+{
+  "questions": [
+    {
+      "id": "docs-1",
+      "source": "docs",
+      "question": "кто согласует выкатку в пятницу вечером",
+      "expect": ["Регламент выкатки", "pageId=100200"]
+    },
+    {
+      "id": "docs-2",
+      "source": "docs",
+      "question": "как получить доступ к тестовому стенду Ромашка",
+      "expect": ["Доступы для новых сотрудников"],
+      "args": {"source_filter": "confluence"}
+    },
+    {
+      "id": "docs-3",
+      "source": "docs",
+      "question": "рецепт борща с пампушками",
+      "no_answer": true
+    },
+    {
+      "id": "code-1",
+      "source": "code",
+      "question": "повторная отправка платежа при сетевой ошибке",
+      "expect": ["romashka-pay/src/retry.py"]
+    },
+    {
+      "id": "jira-1",
+      "source": "jira",
+      "question": "падает печать накладной на складе",
+      "expect": ["ROM-123"]
+    }
+  ]
+}
