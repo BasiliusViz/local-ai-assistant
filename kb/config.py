@@ -57,7 +57,7 @@ def _env(name: str, fallback: str, default: str) -> str:
 
 # Ollama. Обращаемся по OpenAI-совместимому /v1, а не /api/*:
 # впереди переезд на vLLM, и так менять придётся только базовый URL.
-OLLAMA_URL = _env("KB_OLLAMA_URL", "OLLAMA_URL", "http://localhost:11434/v1")
+OLLAMA_URL = _env("KB_OLLAMA_URL", "OLLAMA_URL", "http://localhost:11434/v1").strip().rstrip("/")
 EMBED_MODEL = _env("KB_EMBED_MODEL", "EMBED_MODEL", "bge-m3")
 EMBED_DIM = 1024
 
@@ -96,13 +96,13 @@ OLLAMA_BASE = OLLAMA_BASE.rstrip("/")
 def embeddings_url() -> str:
     if OLLAMA_API == "native":
         return f"{OLLAMA_BASE}/api/embed"
-    return f"{OLLAMA_URL}/embeddings"
+    return f"{OLLAMA_BASE}/v1/embeddings"  # адрес в .env бывает и без /v1
 
 
 def chat_url() -> str:
     if OLLAMA_API == "native":
         return f"{OLLAMA_BASE}/api/chat"
-    return f"{OLLAMA_URL}/chat/completions"
+    return f"{OLLAMA_BASE}/v1/chat/completions"
 
 # Qdrant
 QDRANT_URL = _env("KB_QDRANT_URL", "QDRANT_URL", "http://localhost:6333")

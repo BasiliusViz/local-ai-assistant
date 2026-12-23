@@ -74,13 +74,10 @@ main() {
     step "Версия кода" 20 bash -c 'git log --oneline -1; git status --short | head'
     step "Контейнеры" 30 docker compose ps
     step "Сети Docker (для OLD_NETWORK)" 20 bash -c 'docker network ls | grep _default'
-    # healthcheck и selftest написаны под Ollama: без неё ругаются на /api/tags и
-    # GEN_MODEL. Это не поломка, модель и эмбеддер ниже проверены отдельно
-    step "healthcheck.sh (жалобы на модель и Ollama не считать)" 300 bash healthcheck.sh
     step "Расписание обновлений" 20 bash -c timers
-    step "selftest.py (жалобы на модель и Ollama не считать)" 600 python3 selftest.py
     step "Эмбеддер из контейнера kb" 90 docker compose exec -T kb python -c \
         'from kb import config, embedder; print(config.EMBED_MODEL, "размерность", len(embedder.embed("проверка")))'
+    step "Инструменты MCP и живой поиск" 150 python3 server/check_mcp.py
     step "Индекс: источники документов" 60 bash -c 'set -o pipefail; index knowledge source'
     step "Индекс: пространства" 60 bash -c 'set -o pipefail; index knowledge space'
     step "Индекс: репозитории" 60 bash -c 'set -o pipefail; index code repo'

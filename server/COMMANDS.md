@@ -29,22 +29,11 @@ docker compose up -d --build kb dojo
 ## 0.1. Живо ли всё
 
 ```bash
-git log --oneline -1; git status --short | head
 docker compose ps
-./healthcheck.sh
-(systemctl list-timers --all; systemctl --user list-timers --all) 2>/dev/null | grep local-ai
+python3 server/check_mcp.py
 ```
 
-Ждём: контейнеры `running`, три коллекции не пустые, таймеры со свежей датой в `LAST`
-(расписание через cron — вместо таймеров `crontab -l`).
-
-## 0.2. Инструменты и модель
-
-```bash
-python3 selftest.py
-```
-
-Ждём все проверки зелёными. Код на сервере старее репозитория — это нормально, пока не обновляем.
+Ждём: контейнеры `running`, у каждого сервера список инструментов, живой поиск что-то нашёл.
 
 ## 0.3. Что лежит в индексе
 
