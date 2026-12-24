@@ -244,7 +244,7 @@ def check_version(anyway: bool = False) -> None:
         # 1.x не знает поля permissions: субагент получил бы все права
         raise Stop(f"OpenCode {version}, а агенты написаны для 2.x: в старом их запреты не сработают")
     if not version and not anyway:
-        raise Stop("не узнал версию OpenCode, а нужна 2.x. Сами видите, что 2.x, — добавьте --any-version")
+        raise Stop("не узнал версию OpenCode, а нужна 2.x. У приложения она в «О программе»; там 2.x — добавьте --any-version")
     print(f"  [+] OpenCode {version or '— версия со слов пользователя'}")
 
 
