@@ -14,7 +14,8 @@ OpenCode ──Bearer <токен>──> gate :8020 ─┬─ /kb/mcp          
 | Папка | Что это |
 |---|---|
 | `gate/` | nginx: проверяет токен и пересылает к старым контейнерам по их сети Docker |
-| `agents/` | субагенты OpenCode (`docs` — поиск по документации); что добавить в конфиг — `opencode.example.jsonc` |
+| `agents/`, `skills/` | субагенты OpenCode и их скиллы; схема — `guides/PLAN-SERVER.md`, раздел 2 |
+| `install_opencode.py` | ставит их и дописывает конфиг на машине пользователя (`check`, `install`, `remove`) |
 | `eval/` | замер поиска на своих вопросах через MCP; вопросы — в `data/eval/`, не в git |
 
 ## Что важно знать
@@ -37,6 +38,7 @@ OpenCode ──Bearer <токен>──> gate :8020 ─┬─ /kb/mcp          
 ```bash
 python -m pytest server/gate -q -p no:anyio     # нужен Docker, иначе пропустятся
 python -m pytest server/eval -q -p no:anyio
+python -m pytest server/test_install_opencode.py -q -p no:anyio
 ```
 
 Тесты `gate` поднимают настоящий nginx и заглушки в своей временной сети, старый стек
