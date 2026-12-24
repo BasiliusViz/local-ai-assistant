@@ -72,7 +72,9 @@ ss -ltn | grep -E ':(6333|6334|8010|8011|8012|8013|8081) '
 Нужно: 8010, 8011, 8013 — `True`, иначе OpenCode до сервера не достанет (сеть, VPN,
 брандмауэр). 6333 и 6334 сейчас могут быть `True` — закроем на шаге 1.
 
-# Шаг 1в. Вход к MCP по токену
+# Шаг 1в. Вход к MCP по токену (ОТЛОЖЕН 24.12.2026)
+
+Ждёт образа nginx из Nexus. Шаги 1б и 2 идут без него.
 
 Старый стек не меняется и не перезапускается. На сервере.
 
@@ -82,13 +84,15 @@ ss -ltn | grep -E ':(6333|6334|8010|8011|8012|8013|8081) '
 cd server
 cp -n .env.example .env && chmod 600 .env
 for n in MCP_TOKEN MCP_TOKEN_DOJO; do sed -i "s/^$n=$/$n=$(openssl rand -hex 32)/" .env; done
+IMG=$(sed -n 's/^WEBUI_TLS_IMAGE=//p' ../.env)
+[ -n "$IMG" ] && sed -i "s|^GATE_IMAGE=$|GATE_IMAGE=$IMG|" .env
 docker network ls | grep _default
 grep -E '^(OLD_NETWORK|GATE_IMAGE|GATE_PORT)=' .env
 ```
 
 Токены вписываются сами, готовые не перезаписываются. Ждём: сеть старого стека из списка
-совпадает с `OLD_NETWORK`. Нет — поправить в `server/.env`. `GATE_IMAGE` — адрес nginx в Nexus
-(как `WEBUI_TLS_IMAGE` в корневом `.env`).
+совпадает с `OLD_NETWORK`. Нет — поправить в `server/.env`. `GATE_IMAGE` — nginx с адресом
+Nexus в начале; подставляется из `WEBUI_TLS_IMAGE` корневого `.env`, пусто — вписать самому.
 
 ## 1в.2. Запуск
 
@@ -131,7 +135,7 @@ curl.exe -s -o NUL -w "%{http_code}" --noproxy "*" -X POST http://АДРЕС:802
 
 # Шаг 1б. Замер «до»
 
-На сервере, из корня репозитория. Нужен работающий шаг 1в.
+На сервере, из корня репозитория. Вход по токену не нужен.
 
 ## 1б.1. Вопросы
 
@@ -149,13 +153,11 @@ cp -n server/eval/questions.example.json data/eval/questions.json
 ## 1б.2. Прогон
 
 ```bash
-export LOCALAI_MCP_TOKEN=$(sed -n 's/^MCP_TOKEN=//p' server/.env)
-python3 server/eval/search_eval.py run --label "старый kb" --save data/eval/old.json
+python3 server/eval/search_eval.py run --url http://127.0.0.1:8010/mcp --label "старый kb" --save data/eval/old.json
 ```
 
 Ждём таблицу по источникам, под ней промахи: что ждали и что нашлось. Колонка «ошибок»
 должна быть `0`, иначе это поломка, а не качество поиска. Только документы — `--source docs`.
-В обход gate: `--url http://127.0.0.1:8010/mcp`.
 
 Прислать таблицу. Файл `old.json` не удалять: с ним сравним новый `kb`. Повторный прогон его
 сам не затрёт: нужно другое имя или `--force`. В нём вопросы и
@@ -169,3 +171,64 @@ python3 server/eval/search_eval.py compare data/eval/old.json data/eval/new.json
 
 Ждём «Итог: лучше» или «столько же». «Сравнение неполное» — на части вопросов сервер ответил
 ошибкой: починить и повторить прогон.
+
+# Шаг 2. Поиск по документации из OpenCode
+
+На рабочей машине (Windows), из корня репозитория. Вход по токену не нужен. Пока его нет —
+только для себя, коллегам не раздавать.
+
+## 2.1. Виден ли сервер
+
+Вместо АДРЕС — сервер.
+
+```powershell
+(Test-NetConnection АДРЕС -Port 8010 -WarningAction SilentlyContinue).TcpTestSucceeded
+```
+
+Ждём `True`. `False` — порт закрывает сеть, VPN или брандмауэр. Если на сервер есть вход по
+SSH, можно пробросить порт (окно держать открытым), тогда в 2.3 адрес — `127.0.0.1`:
+
+```powershell
+ssh -N -L 8010:127.0.0.1:8010 ЛОГИН@АДРЕС
+```
+
+## 2.2. Положить агента
+
+```powershell
+New-Item -ItemType Directory -Force "$HOME\.config\opencode\agents" | Out-Null
+```
+
+```powershell
+Copy-Item server\agents\docs.md "$HOME\.config\opencode\agents\docs.md"
+```
+
+## 2.3. Дописать конфиг
+
+Сначала копия:
+
+```powershell
+Copy-Item "$HOME\.config\opencode\opencode.jsonc" "$HOME\.config\opencode\opencode.jsonc.bak"
+```
+
+В `opencode.jsonc` добавить два куска из `server/opencode.example.jsonc`: строку `"kb_*": "deny"` в
+`permission` и блок `kb` в `mcp`. Строки `jira_*` не трогать. Перезапустить OpenCode.
+
+## 2.4. Проверка
+
+По порядку, каждый пункт — в новом разговоре:
+
+1. **Jira по-прежнему спрашивает.** Попросить комментарий в тестовую задачу, дойти до вопроса о
+   разрешении и отказать. Вопроса нет — вернуть `.bak` и написать мне.
+2. «Спроси субагента docs: <вопрос, ответ на который вы знаете>». Ждём: вызван `docs`, внутри него
+   `kb_kb_search`, в ответе ссылка, и она открывается.
+3. То же про выдуманное («регламент полётов на Марс»). Ждём «В документации не найдено».
+4. «Спроси субагента docs: создай файл test.txt». Ждём: файла нет.
+5. Вопрос из п. 2 без слов «спроси субагента». Смотрим, догадается ли модель сама.
+
+Прислать: что вышло по каждому пункту и сколько секунд шёл ответ в п. 2.
+
+Вернуть как было:
+
+```powershell
+Copy-Item "$HOME\.config\opencode\opencode.jsonc.bak" "$HOME\.config\opencode\opencode.jsonc"
+```

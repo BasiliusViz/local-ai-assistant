@@ -10,11 +10,14 @@ name: localai-server
 services:
   # Единственный вход к MCP: проверка токена и пересылка к старым контейнерам
   gate:
-    image: ${GATE_IMAGE:-nginx:1.27-alpine}
+    # Без умолчания: короткое имя вроде nginx:1.27 Docker искал бы в Docker Hub
+    image: ${GATE_IMAGE:?пустой GATE_IMAGE в server/.env (адрес nginx в Nexus)}
     restart: unless-stopped
     # Свой запуск вместо штатного: проверяет токены, без них nginx не стартует
     entrypoint: ["/bin/sh", "/gate/start.sh"]
-    networks: [default, old]
+    # Только сеть старого стека. Свою не создаём: Docker выбрал бы ей адреса сам, а
+    # они могут совпасть с корпоративными, и часть сети стала бы недоступна серверу
+    networks: [old]
     ports:
       - "${GATE_BIND:-0.0.0.0}:${GATE_PORT:-8020}:8020"
     volumes:
