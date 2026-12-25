@@ -1,6 +1,6 @@
 # Передача: каркас, gate, замер
 
-22.12.2026. Сделаны шаги 1в и 1б из `guides/PLAN-SERVER.md`.
+22.12.2026. Сделаны шаги 1в и 1б из `guides/internal/PLAN-SERVER.md`.
 
 ## Сделано
 
@@ -29,7 +29,7 @@
 
 ## Агенты и скиллы (25.12.2026): работает `docs`, остальные не проверены
 
-- Схема и решения — `guides/PLAN-SERVER.md`, раздел 2. Файлы — `agents/`, `skills/`.
+- Схема и решения — `guides/internal/PLAN-SERVER.md`, раздел 2. Файлы — `agents/`, `skills/`.
 - `install_opencode.py` — `check`, `install`, `remove`; делает копию, чужие строки не меняет, на
   OpenCode 1.x отказывается. Проверен тестами на обоих образцах конфига.
 - Формат агентов сверен с документацией OpenCode 2.x, но в самом 2.x не запускался: локально
@@ -45,7 +45,7 @@
 
 ## Рядом: личные новости
 
-Сводка из Jira, Zulip, Outlook и git на машине пользователя — `guides/PLAN-NEWS.md`, кода нет.
+Сводка из Jira, Zulip, Outlook и git на машине пользователя — `guides/internal/PLAN-NEWS.md`, кода нет.
 
 ## Отложено: Code Mode (24.12.2026)
 
@@ -83,7 +83,7 @@
 
 ## Сейчас: разбор проекта для показа коллегам
 
-`guides/SPEC-SHOWCASE.md` и `guides/PLAN-SHOWCASE.md`, ветка `restructure`. Шаг 1г ниже отменён: вместо
+`guides/internal/SPEC-SHOWCASE.md` и `guides/internal/PLAN-SHOWCASE.md`, ветка `restructure`. Шаг 1г ниже отменён: вместо
 второго `kb` очищаем от Ollama нынешний.
 
 ## Отменено: 1г, новый `kb` в `server/mcp/`

@@ -1,7 +1,7 @@
 # Передача: Jira из OpenCode
 
 Состояние на 22.12.2026, код — `768d969`, 165 тестов зелёные. Начать новую сессию:
-«продолжаем по guides/HANDOFF-JIRA.md».
+«продолжаем по guides/internal/HANDOFF-JIRA.md».
 
 ## Готово
 
@@ -43,5 +43,5 @@
   `test_jira_cps09.py`.
 - После правки скриптов архив для коллег пересобрать.
 
-Обязательные поля по типам и что выяснено о Jira — `guides/PLAN-JIRA-CHECK.md`, команды —
+Обязательные поля по типам и что выяснено о Jira — `guides/internal/PLAN-JIRA-CHECK.md`, команды —
 `opencode/COMMANDS.md`.

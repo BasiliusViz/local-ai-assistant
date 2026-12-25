@@ -1,7 +1,7 @@
 # Выгрузка Confluence в базу знаний
 
-Рассчитано на запуск в закрытом контуре без посторонней помощи. Скрипты
-используют только стандартную библиотеку Python — ставить пакеты не нужно.
+Скрипт забирает страницы Confluence и сохраняет их обычными файлами `.md`, по которым потом ищет
+ассистент. Всё работает внутри контейнера `kb`, ставить ничего не нужно. Команды — из корня проекта.
 
 ## Что происходит
 
@@ -13,14 +13,6 @@ Confluence API  ->  sync.py  ->  markdown-файлы  ->  server/mcp/kb/doc_inde
 в обычном `.md`-файле, а не в виде «поиск выдаёт ерунду».
 
 ## Порядок запуска
-
-**0. Поставить зависимость**
-
-```bash
-pip install -r server/export/confluence/requirements.txt
-```
-
-Нужен только `requests`. Конвертер разметки обходится стандартной библиотекой.
 
 **1. Настроить доступ**
 
@@ -80,13 +72,6 @@ docker compose exec kb python confluence/sync.py --list-spaces
 **2. Проверить связь — прежде чем что-либо качать**
 
 ```bash
-python confluence/sync.py --check
-```
-
-На сервере то же самое внутри контейнера (там уже есть Python и настройки
-из `.env`):
-
-```bash
 docker compose exec kb python confluence/sync.py --check
 ```
 
@@ -97,7 +82,7 @@ docker compose exec kb python confluence/sync.py --check
 **3. Посмотреть, что будет сделано**
 
 ```bash
-python confluence/sync.py --dry-run --limit 5
+docker compose exec kb python confluence/sync.py --dry-run --limit 5
 ```
 
 Ничего не записывает, только перечисляет файлы.
@@ -107,17 +92,17 @@ python confluence/sync.py --dry-run --limit 5
 Указать в `.env` одно пространство и запустить:
 
 ```bash
-python confluence/sync.py --limit 20
+docker compose exec kb python confluence/sync.py --limit 20
 ```
 
-**Открыть несколько файлов в `pages/` и проверить глазами**: сохранились ли
+**Открыть несколько файлов в `CONFLUENCE_OUT` и проверить глазами**: сохранились ли
 заголовки, таблицы, блоки кода. Это самый важный шаг — дальше по этим текстам
 будет отвечать модель.
 
 **5. Полная выгрузка и индексация**
 
 ```bash
-python confluence/sync.py
+docker compose exec kb python confluence/sync.py
 docker compose exec kb python -m kb.doc_index /docs/confluence --source confluence
 ```
 
@@ -142,7 +127,7 @@ Confluence, а не путь к файлу на сервере. В текст д
 версии. Индексатор пересчитывает только изменённые файлы: идентификатор
 чанка детерминирован, повторный запуск обновляет точки, а не плодит дубли.
 
-Разумно повесить обе команды на планировщик, раз в час или в сутки.
+По расписанию это делает `cron.sh` раз в два часа, ставится через `server/schedule/`.
 
 ## Если не работает
 
@@ -172,7 +157,7 @@ Token в заголовке `Bearer`. Если у вас Confluence **Cloud** �
 (обезличив) для разбора:
 
 ```bash
-python confluence/sync.py --dump-raw raw.json --limit 1
+docker compose exec kb python confluence/sync.py --dump-raw raw.json --limit 1
 ```
 
 В `raw.json` будет storage-формат страницы — по нему конвертер дорабатывается.
@@ -191,14 +176,16 @@ python server/export/confluence/mock_server.py
 
 ```bash
 CONFLUENCE_URL=http://localhost:8090 CONFLUENCE_TOKEN=test-token \
-    python confluence/sync.py --check
+    python server/export/confluence/sync.py --check
 ```
+
+Запускать на своём компьютере, нужен пакет `requests` (`requirements.txt` в этой папке).
 
 На ней и отлаживался конвертер. Автотесты выгрузки поднимают заглушку сами —
 пространства, исключения, пагинация, переименование и перенос страниц:
 
 ```bash
-docker compose exec kb python server/export/confluence/test_sync.py
+docker compose exec kb python confluence/test_sync.py
 ```
 
 ## Что осталось нереализованным

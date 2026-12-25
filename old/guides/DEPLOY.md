@@ -124,7 +124,7 @@ local-ai-code.timer`; cron: `crontab -e` и удалить строку с `repo
 ./update-cb.sh
 ```
 
-Зачем и как устроено — `guides/PLAN-CB.md`.
+Зачем и как устроено — `guides/internal/PLAN-CB.md`.
 
 **Документы:**
 

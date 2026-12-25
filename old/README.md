@@ -15,5 +15,6 @@
 | `kb/eval.py`, `corpus/`, `testdocs/` | замер на чужой книге о Git | `server/eval/` |
 | `kb/dojo_tool_eval.py`, `tool_call_test.py`, `smoke_client.py`, `auth_probe.py` | проверки под Continue и Ollama | `server/checks/` |
 | `code/mcp_prefix.py` и его тест | прослойка над Graphify, граф релиза в неё не помещался | `server/graph/graph_server.py` |
+| `commands/` — прежние команды по шагам: проверки через Continue, запуск агентов, настройка Jira | живое перенесено | README своей папки: `server/`, `pc/` |
 | `vllm/` — план и команды переезда на vLLM | переезд закончен | `server/README.md` |
 | `guides/` — развёртывание, ручные проверки, прежняя спецификация агентов | описывают прежний стек | `server/README.md`, `pc/README.md` |

@@ -1,3 +1,5 @@
+> **УСТАРЕЛО.** Прежние команды по шагам, хранятся для справки. Вместо них — `server/README.md` и `pc/README.md`.
+
 > Рабочие команды (OpenCode + Jira) — `pc/COMMANDS.md`, vLLM — `old/vllm/COMMANDS.md`,
 > новая серверная часть — `server/COMMANDS.md`.
 > Ниже — сервер и прежние проверки через Continue (сейчас не используется).

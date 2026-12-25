@@ -1,6 +1,6 @@
 # Репозитории из Bitbucket и GitFlic по токену
 
-`server/export/repos/sync.py` клонирует репозитории в `CODE_DIR` (например, `all_git`) и
+Скрипт `sync.py` клонирует репозитории в `CODE_DIR` (например, `/srv/all_git`) и
 обновляет уже склонированные. Оттуда их берут граф кода и поиск по коду.
 Запускается на сервере, где лежит проект, — нужны `python3` (3.8+) и `git`
 (2.31+). Сторонних пакетов не нужно.
@@ -81,8 +81,8 @@ python3 server/export/repos/sync.py               # клонировать и о
 
 ## Если что-то не так
 
-Пришлите вывод `python3 server/export/repos/sync.py --check` и `python3 server/export/repos/test_sync.py` —
-токенов в нём нет.
+Начните с `python3 server/export/repos/sync.py --check`. Токенов в выводе нет, его можно показать
+администратору.
 
 | Сообщение | Что делать |
 |---|---|

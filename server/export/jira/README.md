@@ -1,8 +1,11 @@
 # Задачи Jira в базе знаний
 
-Выгрузка задач из Jira Server/Data Center, индексация в Qdrant и поиск по ним
-инструментом `jira_search`. Всё запускается в контейнере `kb` — Python на
-сервере не нужен.
+Скрипт забирает задачи из Jira и кладёт их в базу, чтобы ассистент мог искать по смыслу: «были ли
+похожие проблемы». За это отвечает инструмент `jira_search`. Всё работает внутри контейнера `kb`.
+
+Точные вопросы («сколько открытых багов») идут мимо базы, прямо в Jira — инструмент `jira_query`
+(`JIRA_LIVE=1` в `.env`, код — `server/mcp/kb/jira_live.py`). Создание и правка задач — с личным
+токеном, [../../../pc/jira/README.md](../../../pc/jira/README.md).
 
 **Только Server/DC.** У Jira Cloud другая аутентификация, путь `/rest/api/3` и
 описание в формате ADF — это отдельный парсер, здесь его нет.
@@ -14,7 +17,7 @@
 ```
 JIRA_URL=https://jira.company.local
 JIRA_TOKEN=personal-access-token
-JIRA_PROJECTS=DEVSEC,PLAT
+JIRA_PROJECTS=DEMO,TEST
 ```
 
 Остальное сужает выборку и не обязательно:
@@ -95,10 +98,6 @@ docker compose exec kb python -m kb.jira_index /docs/jira
 Перезапускать `kb` после индексации не нужно: сервер читает Qdrant на каждый
 запрос. Повторные прогоны инкрементальны — едут только изменившиеся задачи.
 
-Пока идёт индексация, **не дёргайте ассистента в Continue**: расширение запроса
-зовёт qwen3 и вышибает эмбеддер из видеопамяти, каждый такой раз стоит десятки
-секунд.
-
 ## Проверки, когда что-то не работает
 
 Идут от данных к модели: на каждом шаге видно, дальше искать причину или уже
@@ -155,7 +154,7 @@ for i in jr.search_issues(query='дедупликация', top_k=5):
 
 `found_in` показывает, где нашлось — в описании или в комментарии.
 
-### 4. Сам MCP-инструмент, как его зовёт Continue
+### 4. Сам MCP-инструмент, как его зовёт OpenCode
 
 ```bash
 curl -s -X POST http://localhost:8010/mcp -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"jira_search","arguments":{"person":"Иванов","top_k":5}}}'
@@ -164,14 +163,14 @@ curl -s -X POST http://localhost:8010/mcp -H 'Content-Type: application/json' -H
 Данные приходят здесь, но не в чате — значит Jira-часть исправна, а модель
 зовёт инструмент не с теми аргументами.
 
-### 5. Сервер вообще отдаёт три инструмента?
+### 5. Сервер вообще отдаёт инструмент?
 
 ```bash
 curl -s -X POST http://localhost:8010/mcp -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'
 ```
 
-Должны быть `kb_search`, `code_search` и `jira_search`. Третьего нет — образ
-собран из старого кода, вернитесь к `docker compose up -d --build kb`.
+В списке должен быть `jira_search`. Нет — образ собран из старого кода, вернитесь к
+`docker compose up -d --build kb`.
 
 ## Что отдаёт `jira_search`
 
@@ -199,7 +198,7 @@ curl -s -X POST http://localhost:8010/mcp -H 'Content-Type: application/json' -H
 подставиться однофамилец, а «открытые» — превратиться в набор колонок
 конкретного проекта.
 
-`issue_key` — точный поиск по номеру (`DEVSEC-412`), отдельным путём в обход
+`issue_key` — точный поиск по номеру (`DEMO-412`), отдельным путём в обход
 вектора: номер задачи эмбеддеру почти ничего не говорит, и смысловым поиском не
 находится. Номер, положенный в `query` по ошибке, перехватывается и уходит туда
 же.
@@ -240,16 +239,14 @@ docker compose exec kb printenv JIRA_SINCE
 искал по всей коллекции, включая задачи. Теперь `kb_search` источник `jira`
 исключает, поэтому на вопрос про задачи он вернёт «ничего не нашлось» —
 понятный сигнал вместо правдоподобной подмены. Если модель всё равно зовёт не
-тот инструмент, добавьте в сообщение слово «jira» и проверьте, что правила из
-`old/continue/continue-config.example.yaml` доехали в ваш `~/.continue/config.yaml`.
+тот инструмент, добавьте в сообщение слово «jira» или скажите прямо: «спроси субагента jira-search».
 
-**Инструмента не видно в Continue.** Проверьте по порядку: образ пересобран
-(шаг 5 выше), VS Code перезапущен **полностью**, а не reload window — при нём
-MCP-серверы не переподключаются, и включён режим **Agent**, а не Chat.
+**Инструмента не видно в OpenCode.** Проверьте по порядку: образ пересобран (шаг 5 выше), OpenCode
+перезапущен полностью, агенты установлены (`pc/install_opencode.py check`).
 
 **Модель лезет в Jira без просьбы или не лезет по просьбе.** Гейт — слово
 «jira» в сообщении — это инструкция модели, а не фильтр в коде. Жёстко
-закрывается только политикой инструментов в самом Continue: «Ask first».
+закрывается только правами в OpenCode: блок `permission` в конфиге.
 
 ## Полная пересборка
 
@@ -274,11 +271,11 @@ curl -X POST 'http://localhost:6333/collections/knowledge/points/delete?wait=tru
 
 ## Расписание
 
-`server/export/jira/cron.sh` в двух режимах, строки для cron:
+`server/export/jira/cron.sh` в двух режимах. Расписание ставит `server/schedule/`, руками для cron:
 
 ```
-30 */2 * * * /srv/local-ai/jira/cron.sh >> /var/log/local-ai-jira.log 2>&1
-15 3 * * *   /srv/local-ai/jira/cron.sh --prune >> /var/log/local-ai-jira.log 2>&1
+30 */2 * * * /srv/local-ai/server/export/jira/cron.sh >> /var/log/local-ai-jira.log 2>&1
+15 3 * * *   /srv/local-ai/server/export/jira/cron.sh --prune >> /var/log/local-ai-jira.log 2>&1
 ```
 
 **Обычный прогон, раз в два часа.** Выгрузка берёт только задачи, изменённые с

@@ -92,7 +92,7 @@ old/                       УСТАРЕВШЕЕ, раздел 4
 | `opencode/jira/`, `opencode/make_package.py`, `opencode/package/` | `pc/` |
 | `server/agents/`, `server/skills/`, `server/install_opencode.py` | `pc/` |
 | `tools/dojo_release_notes.py` | `pc/tools/` |
-| `COMMANDS.md`, `opencode/COMMANDS.md`, `server/COMMANDS.md` | живое — в README своей части |
+| `COMMANDS.md`, `opencode/COMMANDS.md`, `old/commands/COMMANDS-SERVER.md` | живое — в README своей части |
 
 ## 4. Что уходит в `old/`
 

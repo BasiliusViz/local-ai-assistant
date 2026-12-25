@@ -12,7 +12,8 @@
 Репозиторий: https://github.com/BasiliusViz/local-ai-assistant (приватный), ветка `main`.
 
 **Почему сделано так, а не иначе** (замеры, грабли, отклонённые варианты) —
-в `guides/HISTORY.md` (пути там прежние). Этот файл — только карта.
+в `guides/internal/HISTORY.md` (пути там прежние). Описание для людей — `README.md` и README
+папок; этот файл — только карта.
 
 **Это не APPSECPROJECT** (`~/Desktop/APPSECPROJECT` — RAG по CVE/CWE, свой
 стек). Общего кода нет и быть не должно.
@@ -86,15 +87,17 @@ pc/
   install_opencode.py  агенты agents/ и скиллы skills/ в OpenCode; нужна server/eval рядом
   jira/       MCP Jira по stdio с личным токеном (единственная запись в стеке, всё через
               черновик -> «да»): jira_comment_mcp.py — точка входа, jira_tasks, jira_create,
-              jira_form, jira_edit, jira_bulk; планы — guides/PLAN-JIRA-*.md
+              jira_form, jira_edit, jira_bulk; планы — guides/internal/PLAN-JIRA-*.md
   package/, make_package.py   папка и zip для коллег в pc/dist/ (не в git)
   tools/      dojo_release_notes.py — release notes одним файлом, только stdlib (тест
               сверяет с kb/release_notes, поэтому копия есть и в образе)
 
-guides/       планы, HISTORY, HANDOFF; разбор проекта — SPEC-SHOWCASE.md, PLAN-SHOWCASE.md
+guides/       ARCHITECTURE, SECURITY; internal/ — планы, HISTORY, HANDOFF, SWITCH (в показ не входит)
+make_showcase.py  папка и zip для показа в showcase/ (не в git): сначала ищет ключи, адреса, слова
 ```
 
-У `server/export/*`, `server/graph/`, `pc/jira/` свои README.
+README есть у `server/`, `server/mcp/`, `server/graph/`, `server/export/` и папок в нём, `pc/`, `pc/jira/`.
+Поменял команду или путь — поправь README: `make_showcase.py` проверяет ссылки в них.
 
 ## Правила, которые нельзя нарушать
 
@@ -146,7 +149,7 @@ guides/       планы, HISTORY, HANDOFF; разбор проекта — SPEC
 Написано, но на живом стенде **не проверялось**: индекс Jira (`jira_search`), `server/export/repos/sync.py` на
 живых серверах, ветки DefectDojo (`dojo_compare.py`, живой API), релиз CB18.5
 (`cb_search`; `cb-graph` на SQLite развёрнут, в Continue не проверен; карточки `cb_repos` и
-Obsidian — только тесты, `guides/PLAN-CB-GRAPH.md`).
+Obsidian — только тесты, `guides/internal/PLAN-CB-GRAPH.md`).
 
 **Не сделано:** аутентификации на портах нет (граница доступа — только порт и
 брандмауэр), `acl_groups` — заглушка `["all"]`, аудита нет, эталонный набор —
@@ -155,22 +158,23 @@ Obsidian — только тесты, `guides/PLAN-CB-GRAPH.md`).
 
 ## Следующий шаг
 
-Разбор проекта и показ коллегам: `guides/PLAN-SHOWCASE.md` (сессия 2, шаги 5–9).
-Агенты OpenCode и вход по токену — `guides/PLAN-SERVER.md`; второй `kb` с нуля не пишем.
+Разбор проекта и показ коллегам: `guides/internal/PLAN-SHOWCASE.md`. Осталось: переключить сервер и
+компьютер (`guides/internal/SWITCH.md`), влить в `main`.
+Агенты OpenCode и вход по токену — `guides/internal/PLAN-SERVER.md`; второй `kb` с нуля не пишем.
 
 Jira из Continue (`pc/jira/`, 07.12.2026): на тестовой Jira проверены мои задачи,
 комментарии, подзадачи, `JIRA_WRITE_PROJECTS: "*"`, задачи по образцу
 (`jira_issue_like`: модель пропускала необязательный `like` у `jira_issue_draft`;
 свои поля проекта вроде SpToHCoefficient копируются). Не проверены: поправки
-к образцу и эпик родителя в подзадачах (`guides/PLAN-JIRA-LIKE.md`), создание
+к образцу и эпик родителя в подзадачах (`guides/internal/PLAN-JIRA-LIKE.md`), создание
 задачи, похожие задачи, комментарий во много задач, анализ задачи (с машины
 пользователя не видны порты сервера 8010–8013 — сеть/VPN, сервер исправен).
 Из OpenCode 2.x на живой Jira (CPS09, 22.12.2026) пользователь проверил всё: мои задачи, анализ,
 комментарий, создание анкетой, копию, пачку из 3, правку. Обязательные поля по типам —
-`guides/PLAN-JIRA-CHECK.md`. Что открыто и не проверено — `guides/HANDOFF-JIRA.md`.
+`guides/internal/PLAN-JIRA-CHECK.md`. Что открыто и не проверено — `guides/internal/HANDOFF-JIRA.md`.
 
-Релиз CB18.5: описания репозиториев от модели — `guides/PLAN-CB-SUMMARY.md`.
+Релиз CB18.5: описания репозиториев от модели — `guides/internal/PLAN-CB-SUMMARY.md`.
 
 Пробный `sooperset/mcp-atlassian` рядом с нашим индексом: живые точные запросы
 к Jira/Confluence (JQL/CQL) как дополнение к смысловому поиску. Подробности —
-`guides/HANDOFF.md`.
+`guides/internal/HANDOFF.md`.

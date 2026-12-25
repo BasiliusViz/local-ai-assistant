@@ -77,7 +77,7 @@ Docker Desktop не запускается: сборка образов и жи�
 
 Шаги 5–9. Дополнительно найдено:
 
-- `COMMANDS.md` в корне наполовину про Continue, `server/README.md` и `server/HANDOFF.md` говорят про «старый kb».
+- `COMMANDS.md` в корне наполовину про Continue, `server/README.md` и `guides/internal/HANDOFF-SERVER.md` говорят про «старый kb».
 - `server/export/jira/README.md` и `server/graph/README.md` упоминают Continue.
 - `server/graph/repo_cards.py` читает файлы клонов по символическим ссылкам: чужой репозиторий мог бы подсунуть
   ссылку на файл вне клона. Было и раньше, не исправлялось; пропускать ссылки в `find_readme` и `walk`.
@@ -98,8 +98,8 @@ git diff 390446b --stat
 Их сверить отдельно: в каждой паре строки должны совпасть.
 
 ```powershell
-git hash-object guides/SPEC-SHOWCASE.md; git rev-parse 390446b:guides/SPEC-SHOWCASE.md
-git hash-object guides/PLAN-SHOWCASE.md; git rev-parse 390446b:guides/PLAN-SHOWCASE.md
+git hash-object guides/internal/SPEC-SHOWCASE.md; git rev-parse 390446b:guides/internal/SPEC-SHOWCASE.md
+git hash-object guides/internal/PLAN-SHOWCASE.md; git rev-parse 390446b:guides/internal/PLAN-SHOWCASE.md
 ```
 
 Есть что-то ещё — сначала разобраться. Нет — продолжать:
