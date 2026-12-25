@@ -7,8 +7,12 @@
 
 ## Быстрый старт
 
-Нужны [OpenCode](https://opencode.ai/download) 2.x, Python 3 и git. Сервер уже работает, его адрес
-вместо `server.company.local` дадут в команде.
+Нужны [OpenCode](https://opencode.ai/download) 2.x, Python 3 и git.
+
+| Что у вас есть | Что будет работать | Инструкция |
+|---|---|---|
+| Только свой компьютер | чат, Jira со своим токеном, локальные скрипты | шаги 1–3, [подробно](guides/INSTALL-LOCAL.md) |
+| Ещё и доступ к серверу | то же + поиск по документам и коду, агенты | шаги 1–4, [подробно](guides/INSTALL-MCP.md) |
 
 **1. Скачать проект**
 
@@ -21,18 +25,16 @@ git clone АДРЕС-РЕПОЗИТОРИЯ C:\Tools\local-ai; cd C:\Tools\local
 проекта. Ключ модели — в переменную среды `LOCALAI_LLM_KEY`.
 
 **3. Добавить свой токен Jira.** Скопировать `pc/jira/jira.env.example` в `pc/jira/jira.env`, вписать
-`JIRA_URL` и `JIRA_TOKEN`.
+`JIRA_URL` и `JIRA_TOKEN`. Открыть OpenCode, написать `мои задачи` — без сервера это всё.
 
-**4. Поставить агентов и поиск** (OpenCode закрыт; у приложения с окном добавить `--any-version`)
+**4. Есть сервер — подключить его.** Закрыть OpenCode, вместо `server.company.local` вписать адрес (у
+приложения с окном добавить `--any-version`):
 
 ```powershell
 py -3 pc/install_opencode.py install --server server.company.local
 ```
 
-Открыть OpenCode и написать `мои задачи`. Готово.
-
-Нужна только Jira — шаг 4 пропустить. Подробно, с командами и частыми ошибками —
-[guides/INSTALL.md](guides/INSTALL.md). Там же — как поставить сервер.
+Поставить сам сервер — [guides/INSTALL-SERVER.md](guides/INSTALL-SERVER.md).
 
 ## Как это устроено
 
