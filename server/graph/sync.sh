@@ -2,7 +2,7 @@
 # Клонирует или обновляет репозитории и перестраивает граф кода.
 #
 # Запуск вручную:  docker compose exec code-graph /app/sync.sh
-# По расписанию:   тот же вызов из планировщика раз в час
+# По расписанию:   ночью, server/update/update-code.sh; при старте контейнера — сам
 #
 # Репозитории задаются переменной CODE_REPOS через пробел или запятую:
 #   CODE_REPOS="https://git.company.local/team/service-a.git https://..."

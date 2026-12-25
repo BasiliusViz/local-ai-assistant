@@ -1,5 +1,5 @@
 """Правка существующей задачи Jira — для локального MCP (jira_comment_mcp.py).
-Токеном пользователя, только стандартная библиотека. План — guides/PLAN-JIRA-EDIT.md.
+Токеном пользователя, только стандартная библиотека.
 
 В два шага, как всё пишущее:
   jira_issue_edit_draft — читает задачу и её форму правки (editmeta), по каждому
@@ -83,6 +83,8 @@ def audit_edit(key, changes, status):
 
 
 class Editor:
+    """Черновики правок: что было, что станет, и сверка перед записью."""
+
     def __init__(self, jira_factory, creator, tasks, to_wiki):
         self.jira_factory = jira_factory
         self.creator = creator  # id полей, спринты, версии, эпики, пользователи

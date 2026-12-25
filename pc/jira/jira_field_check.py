@@ -5,7 +5,7 @@
 поля (строка custom в schema) и формат значения в задачах, где оно заполнено.
 
 Токен — из pc/jira/jira.env (как у jira_fields.py). Запуск:
-    py -3 pc\\jira\\jira_field_check.py CPS09 customfield_11801
+    py -3 pc\\jira\\jira_field_check.py DEMO customfield_11801
 Вывод можно переслать: названия при желании заменить на XXX, ключи и скобки оставить.
 """
 
@@ -54,5 +54,5 @@ def main(project, fid):
 if __name__ == "__main__":
     args = sys.argv[1:] or [input("Проект (ключ): ").strip(), input("Поле (customfield_...): ").strip()]
     if len(args) != 2:
-        sys.exit("Нужно: проект и поле, например CPS09 customfield_11801")
+        sys.exit("Нужно: проект и поле, например DEMO customfield_11801")
     main(args[0].strip().upper(), args[1].strip())

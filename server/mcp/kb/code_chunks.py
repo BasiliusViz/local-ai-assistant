@@ -12,6 +12,8 @@ Ruby, Rust, Scala, Swift, Bash, PowerShell, Lua, Julia, Zig.
 Что не покрыто функциями (скрипты Jenkins, bash, верхний уровень Groovy), не
 теряется — уходит кусками текста. Если разборщика нет или он споткнулся,
 возвращается None, и файл индексируется кусками текста, как раньше.
+
+Зовут code_index.py и code_survey.py.
 """
 
 from __future__ import annotations
@@ -141,6 +143,7 @@ def is_jenkinsfile(path: Path) -> bool:
 
 
 def language_for(path: Path) -> tuple[str, str] | None:
+    """Каким разборщиком резать файл; None — такого нет, резать по строкам."""
     if is_jenkinsfile(path):
         return ("groovy", "language")
     return NAMED_FILES.get(path.name) or LANGUAGES.get(path.suffix.lower())

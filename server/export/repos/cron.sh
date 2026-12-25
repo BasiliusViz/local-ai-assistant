@@ -5,7 +5,7 @@
 #
 # Строка для cron — раз в сутки ночью:
 #
-#   0 2 * * * /srv/local-ai/repos/cron.sh >> ~/logs/local-ai-code.log 2>&1
+#   0 2 * * * /srv/local-ai/server/export/repos/cron.sh >> ~/logs/local-ai-code.log 2>&1
 #
 # Ставится вместе с остальными одной командой: ./server/schedule/install-cron.sh
 # (или sudo ./server/schedule/install-timers.sh, если cron нет).

@@ -3,7 +3,7 @@
 #
 # Строка для cron — раз в два часа, в четверть чётного часа:
 #
-#   15 */2 * * * /srv/local-ai/dojo/cron.sh >> /var/log/local-ai-dojo.log 2>&1
+#   15 */2 * * * /srv/local-ai/server/export/dojo/cron.sh >> /var/log/local-ai-dojo.log 2>&1
 #
 # Ставится вместе с Confluence и Jira одной командой: ./server/schedule/install-cron.sh
 #

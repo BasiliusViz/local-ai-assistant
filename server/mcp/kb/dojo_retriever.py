@@ -9,6 +9,8 @@
 Одно отличие от задач: сводка по уровням возвращается ВСЕГДА. На вопрос про
 уязвимости ответ «вот три критичных» без общей картины вводит в заблуждение —
 непонятно, три из трёх это или три из сорока.
+
+Зовут dojo_server.py (инструмент dojo_findings) и report.py.
 """
 
 import logging
@@ -142,6 +144,7 @@ def available() -> bool:
 
 
 def values(field: str, limit: int = 200) -> list[str]:
+    """Какие значения поля есть у находок в индексе, например список продуктов."""
     try:
         res = client().facet(
             collection_name=config.COLLECTION,

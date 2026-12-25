@@ -1,6 +1,8 @@
 """Маленький клиент MCP по HTTP (Streamable HTTP), только стандартная библиотека:
 на сервере пакеты ставить может быть нельзя. Умеет ровно то, что нужно замеру:
 initialize, tools/list, tools/call; ответ — обычный JSON или поток SSE.
+
+Зовут search_eval.py, server/checks/check_mcp.py и pc/install_opencode.py.
 """
 
 from __future__ import annotations
@@ -29,6 +31,8 @@ _opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), _NoRedire
 
 
 class McpClient:
+    """Подключение к одному MCP-серверу: connect(), tools(), call()."""
+
     def __init__(self, url: str, token: str = "", timeout: float = 120) -> None:
         if not url.startswith(("http://", "https://")):
             raise McpError(f"адрес должен начинаться с http:// или https://: {url}")

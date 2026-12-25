@@ -172,6 +172,7 @@ def _group(items: list[dict], limit: int) -> dict:
 
 
 def list_engagements(product: str) -> dict:
+    """Все engagement продукта, свежие первыми."""
     with dojo._client() as client:
         prod = dojo.resolve_product(client, product)
         known = engagements(client, prod["id"])

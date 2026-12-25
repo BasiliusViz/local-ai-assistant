@@ -58,6 +58,8 @@ def need_allowed() -> set:
 
 
 class Bulk:
+    """Черновики подзадач и массовых комментариев; живут в памяти, пока запущен MCP."""
+
     def __init__(self, jira_factory, creator, tasks, to_wiki, audit):
         self.jira_factory = jira_factory
         self.creator = creator  # формы, id полей, списки эпиков и спринтов

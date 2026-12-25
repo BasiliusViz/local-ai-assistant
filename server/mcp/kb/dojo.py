@@ -81,6 +81,7 @@ class DojoError(RuntimeError):
 
 
 def configured() -> bool:
+    """Заданы ли адрес и ключ DefectDojo."""
     return bool(URL and TOKEN)
 
 
@@ -100,6 +101,7 @@ def _read_only(request: httpx.Request) -> None:
 
 
 def _client() -> httpx.Client:
+    """HTTP-клиент DefectDojo; любой запрос, кроме чтения, отклоняет сам."""
     return httpx.Client(
         base_url=f"{URL}/api/v2",
         headers={"Authorization": f"Token {TOKEN}", "Accept": "application/json"},
@@ -110,6 +112,7 @@ def _client() -> httpx.Client:
 
 
 def _get(client: httpx.Client, path: str, **params) -> dict:
+    """GET к API. Ошибки сети и прав превращает в понятный DojoError."""
     try:
         resp = client.get(path, params=params)
     except httpx.ConnectError as e:

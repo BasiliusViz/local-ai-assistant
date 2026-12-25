@@ -11,7 +11,7 @@
   jira_team_epics, jira_epic_info, jira_sprints, jira_versions, jira_issue_types.
 
 id полей Epic Link / Sprint / Story Points ищутся по названию (/rest/api/2/field),
-в репозиторий их не пишем. Решения по полям — guides/PLAN-JIRA-CREATE.md.
+в репозиторий их не пишем.
 
 Переменные (jira.env или environment конфига OpenCode, рядом с JIRA_URL/JIRA_TOKEN):
     JIRA_CREATE_PROJECT    проект по умолчанию (DEVSEC); пусто или * — анкета спросит кнопками
@@ -74,19 +74,23 @@ PRIORITY_ALIASES = ("medium", "средний", "normal", "нормальный"
 
 
 def is_num(s) -> bool:
+    """Ответ номером из списка."""
     return bool(re.fullmatch(r"[0-9]+", str(s or "").strip()))
 
 
 class CreateError(Exception):
+    """Черновик собрать нельзя; текст ошибки — что ответить модели."""
     pass
 
 
 def jql_field(fid: str) -> str:
+    """Имя поля для JQL: customfield_123 -> cf[123]."""
     m = re.match(r"^customfield_(\d+)$", fid)
     return f"cf[{m.group(1)}]" if m else fid
 
 
 def jql_str(s: str) -> str:
+    """Строка в кавычках для JQL: кавычки внутри не дадут дописать условие."""
     return '"' + str(s).replace("\\", "\\\\").replace('"', '\\"') + '"'
 
 
@@ -120,6 +124,7 @@ def similar_block(items, label="часть") -> str:
 
 
 def is_no(value) -> bool:
+    """Человек отказался от поля: «нет», «без» и подобное."""
     return str(value or "").strip().lower() in NO
 
 
@@ -196,6 +201,7 @@ ANY_PROJECT = "*"  # JIRA_WRITE_PROJECTS=* — любой проект, куда
 
 
 def allowed_projects() -> set:
+    """Куда разрешено писать: JIRA_WRITE_PROJECTS. Пусто — ограничения нет, * — в любой."""
     raw = os.getenv("JIRA_WRITE_PROJECTS", "")
     return {p.strip().upper() for p in raw.split(",") if p.strip()}
 
@@ -292,6 +298,8 @@ def save_filter(project, fid, jql):
 
 
 class Creator:
+    """Черновики новых задач и списки, из которых выбирают номером (эпики, спринты, версии)."""
+
     def __init__(self, jira_factory, to_wiki=lambda s: s, kb_factory=lambda: None):
         self.jira_factory = jira_factory
         self.to_wiki = to_wiki
@@ -1512,6 +1520,7 @@ class Creator:
 
 
 def norm_meta(m) -> dict:
+    """Описание поля из формы Jira в одном виде, чего бы в нём ни не хватало."""
     m = m if isinstance(m, dict) else {}
     return {"name": m.get("name") or "", "required": bool(m.get("required")),
             "default": bool(m.get("hasDefaultValue")), "schema": m.get("schema") or {},
@@ -1600,6 +1609,7 @@ def is_auto(meta) -> bool:
 
 
 def is_user(meta) -> bool:
+    """Поле хранит человека или список людей."""
     s = meta["schema"]
     return "user" in (s.get("type"), s.get("items"))
 
@@ -1682,6 +1692,7 @@ def sample_value(meta, raw):
 
 
 def extra_value(meta, raw):
+    """Значение своего поля проекта в том виде, в каком его принимает Jira."""
     schema = meta["schema"]
     typ = schema.get("type")
     item = schema.get("items") if typ == "array" else typ

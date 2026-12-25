@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Полная проверка графа релиза CB18.5 одной командой: отчёт по базе
 # (server/graph/graph_report.py внутри cb-graph) и общая сверка релиза (server/checks/check-cb.py).
-# Только чтение. Вывод дублируется в cb-graph-report.log — его и присылать.
+# Только чтение. Вывод дублируется в cb-graph-report.log.
 #
 #     ./server/checks/check-cb-graph.sh
 #

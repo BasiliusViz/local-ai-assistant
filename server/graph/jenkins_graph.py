@@ -178,6 +178,7 @@ def node_id(kind: str, repo: str, rel: str) -> str:
 
 
 def build(repos_dir: Path, community: int) -> tuple[list[dict], list[dict], dict]:
+    """Узлы, связи и сводка по Jenkins для всех репозиториев папки."""
     steps, pipelines, other = scan(repos_dir)
 
     def read(path: Path) -> str:

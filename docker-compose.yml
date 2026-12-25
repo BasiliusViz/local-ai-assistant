@@ -29,8 +29,8 @@ services:
       # контуре наружу не уходит ничего (проверка — server/checks/check-egress.sh)
       - QDRANT__TELEMETRY_DISABLED=true
 
-  # MCP-сервер поиска: kb_search (документы) + code_search (код).
-  # К нему подключается Continue.
+  # MCP-сервер поиска: kb_search (документы), code_search (код)
+  # и задачи Jira. К нему подключается OpenCode на компьютере пользователя.
   kb:
     build:
       context: .
@@ -196,7 +196,7 @@ services:
   # Граф релиза CB18.5: тот же образ, свой каталог (CB_DIR) и свой порт.
   # Инструменты отдаются с префиксом cb_: у двух графов имена совпали бы, и
   # модель бы их путала. Релиз статичный —
-  # обновляется только вручную, server/update/update-cb.sh. См. guides/PLAN-CB.md
+  # обновляется только вручную, server/update/update-cb.sh. Описание — server/graph/README.md
   cb-graph:
     build: *code-graph-build
     container_name: cb-graph

@@ -1,3 +1,5 @@
+"""Проверка summary_survey.py на выдуманных репозиториях: python -m pytest server/graph -q"""
+
 import json
 import tempfile
 import unittest

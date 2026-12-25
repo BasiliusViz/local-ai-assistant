@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Замер поиска на своих вопросах через MCP — одинаково для старого и нового kb.
+"""Замер поиска на своих вопросах через MCP — сравнить «до» и «после» изменения.
 
-    python3 server/eval/search_eval.py run --label "старый kb" --save data/eval/old.json
-    python3 server/eval/search_eval.py compare data/eval/old.json data/eval/new.json
+    python3 server/eval/search_eval.py run --label "до" --save data/eval/before.json
+    python3 server/eval/search_eval.py compare data/eval/before.json data/eval/after.json
 
 Вопросы — data/eval/questions.json (не в git), образец — questions.example.json.
 Токен берётся из переменной окружения LOCALAI_MCP_TOKEN: в аргументах его
@@ -112,7 +112,7 @@ def matches(expected: str, hit: dict) -> bool:
 
 
 def as_hit(item) -> dict:
-    """Находка -> словарь. Списки задач Jira старый kb отдаёт строками
+    """Находка -> словарь. Списки задач Jira kb отдаёт строками
     «ссылка | название», остальное — объектами."""
     if isinstance(item, dict):
         return item
@@ -133,7 +133,7 @@ def shown(hit: dict) -> str:
 
 def arguments(q: dict, params: dict, top: int) -> dict:
     """Аргументы вызова. Необязательные ставим, только если инструмент их знает:
-    у нового kb набор может быть другим."""
+    после изменений набор может стать другим."""
     if "query" in params:
         args = {"query": q["question"]}
     elif "jql" in params:
@@ -293,7 +293,7 @@ def cmd_compare(a: argparse.Namespace) -> int:
         print(f"ВНИМАНИЕ: смотрели разное число находок ({old['top']} и {new['top']}) — сравнение нечестное")
 
     # Сравниваем только одинаковые вопросы: иначе разница — от правки вопросов.
-    # Инструмент не сверяем: у нового kb он может называться иначе
+    # Инструмент не сверяем: после изменений он может называться иначе
     same = ("source", "question", "expect", "no_answer", "args")
     before = {r["id"]: r for r in old["results"]}
     pairs = [

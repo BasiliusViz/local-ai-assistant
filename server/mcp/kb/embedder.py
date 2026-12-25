@@ -3,6 +3,8 @@
 Критично: модель обязана совпадать с той, которой индексировали
 (kb/doc_index.py, bge-m3). Иначе векторы окажутся из разных пространств
 и поиск будет возвращать шум, не падая с ошибкой.
+
+Зовут все индексаторы (*_index.py) и поиск (*retriever.py).
 """
 
 import httpx
@@ -11,6 +13,7 @@ from kb import config
 
 
 class EmbedError(RuntimeError):
+    """Эмбеддер не ответил; текст ошибки — что проверить в .env."""
     pass
 
 
@@ -20,6 +23,7 @@ def embed(text: str) -> list[float]:
 
 
 def embed_batch(texts: list[str]) -> list[list[float]]:
+    """Векторы для нескольких строк, в том же порядке."""
     if not texts:
         return []
 

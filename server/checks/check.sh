@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Все проверки сервера одной командой (шаг 0 из server/COMMANDS.md, а если
-# вход gate уже настроен — то и он). Ничего не меняет, только читает.
+# Все проверки сервера одной командой (а если вход gate
+# настроен — то и его). Ничего не меняет, только читает.
 #
 #   bash server/checks/check.sh
 #
@@ -90,7 +90,7 @@ main() {
     if [ -f server/gate/.env ]; then
         step "Вход gate" 250 bash server/gate/check-gate.sh
     else
-        printf '\n===== Вход gate\n[пропущено: server/gate/.env ещё нет, это шаг 1в]\n'
+        printf '\n===== Вход gate\n[пропущено: server/gate/.env ещё нет, вход не включён]\n'
     fi
 }
 

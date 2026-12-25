@@ -45,11 +45,13 @@ def labels(form) -> dict:
 
 
 def not_asked(fid, meta) -> bool:
+    """Поле в анкету не идёт: заполняется само или его нельзя ввести в чате."""
     return (fid in SKIP_REQUIRED or fid in NOT_ASKED or is_auto(meta)
             or (NOT_ASKED_CUSTOM in str(meta["schema"].get("custom") or "") and not needed({fid: meta}, fid)))
 
 
 def kind_text(fid, meta, special) -> str:
+    """Как поле заполняется, словами для списка полей."""
     if fid == special["epic"]:
         return "эпик из списка"
     if fid in (special["sprint"], "fixVersions") or meta["allowed"]:
@@ -292,6 +294,7 @@ TOOL_DEFS = [
 
 
 def call(creator, name, args: dict):
+    """Вызов инструмента анкеты; чужое имя — None."""
     if name != "jira_issue_fields":
         return None
     return issue_fields(creator, fields=args.get("fields") or "",

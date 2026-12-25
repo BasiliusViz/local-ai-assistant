@@ -1,6 +1,6 @@
 """Полная проверка проекта Jira для анкеты задач: один запуск — один отчёт. Только чтение (GET).
 
-    py -3 pc\\jira\\jira_audit.py CPS09
+    py -3 pc\\jira\\jira_audit.py DEMO
 
 Собирает: какой код и конфиг OpenCode работают; все типы задач; все поля форм (обязательность,
 тип, сколько вариантов, как их спрашивает анкета); что запомнил скрипт; как часто поля заполняют
@@ -197,7 +197,7 @@ if __name__ == "__main__":
         sys.stdout.reconfigure(errors="replace")
     key = (sys.argv[1] if len(sys.argv) > 1 else input("Проект (ключ): ")).strip().upper()
     if not c.PROJECT_RE.match(key):
-        sys.exit("Нужен ключ проекта, например CPS09")
+        sys.exit("Нужен ключ проекта, например DEMO")
     try:
         client = env_jira()
         client.request("GET", "/rest/api/2/myself")

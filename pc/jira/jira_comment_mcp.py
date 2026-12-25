@@ -71,6 +71,8 @@ KEY_RE = re.compile(r"^[A-Z][A-Z0-9_]+-\d+$")
 
 
 class JiraError(Exception):
+    """Отказ Jira или сети словами, которые можно показать человеку."""
+
     def __init__(self, msg, fields=None):
         super().__init__(msg)
         self.fields = fields or {}  # 400 при создании: {id поля: сообщение Jira}
@@ -137,6 +139,7 @@ def load_env_file(path=None):
 
 
 def env_jira() -> Jira:
+    """Клиент Jira по настройкам из jira.env или окружения."""
     load_env_file()
     url = os.getenv("JIRA_URL", "").strip()
     token = os.getenv("JIRA_TOKEN", "").strip()

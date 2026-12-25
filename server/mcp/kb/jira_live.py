@@ -19,6 +19,8 @@ Jira: «сколько багов Critical», «что сейчас открыт
 
 Клиент, рамки и разбор задачи — из jira/sync.py: один код на выгрузку и
 живые запросы, чтобы граница считалась одинаково.
+
+Зовёт kb/server.py — инструмент jira_query.
 """
 
 from __future__ import annotations
@@ -46,7 +48,7 @@ DEFAULT_RESULTS = 10
 # Подробная карточка в разы тяжелее краткой: больше 5 за раз не отдаём
 MAX_DETAILED = 5
 # Бюджет ответа в символах JSON. Ответ инструмента ложится в окно
-# модели (contextLength 16k токенов), и туда же — правила, описания
+# модели, и туда же — правила, описания
 # инструментов и вся история. Русский текст — примерно 2–3 символа на токен,
 # 6 тыс. символов — около 2,5 тыс. токенов. Не влезло — обрезаем и говорим
 # модели, сколько всего и как сузить запрос
@@ -561,6 +563,7 @@ def _line(item) -> str:
 
 
 def _base_url(items) -> str:
+    """Адрес Jira из ссылки первой же задачи: в индексе он отдельно не хранится."""
     for i in items:
         url = i.get("url", "") if isinstance(i, dict) else ""
         if "/browse/" in url:
@@ -574,6 +577,7 @@ def jql_link(base: str, jql: str) -> str:
 
 
 def keys_link(base: str, keys: list[str]) -> str:
+    """Ссылка на те же задачи списком в самой Jira."""
     keys = [k for k in keys if ISSUE_KEY.match(k)]
     return jql_link(base, f"key in ({', '.join(keys)})") if keys else ""
 

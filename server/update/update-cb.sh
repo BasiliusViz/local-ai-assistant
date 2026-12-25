@@ -18,7 +18,7 @@
 # (как server/export/repos/cron.sh), и из-под него должен работать docker compose.
 #
 # Отдельно от обычного кода: поиск — коллекция code_cb (инструмент
-# cb_search), граф — контейнер cb-graph (инструменты cb_*). См. guides/PLAN-CB.md
+# cb_search), граф — контейнер cb-graph (инструменты cb_*). Описание — server/graph/README.md
 
 set -u
 cd "$(dirname "$0")/../.."

@@ -2,6 +2,8 @@
 
 Отдаёт результат уже в том виде, в каком его удобно читать модели:
 человекочитаемые поля, никаких UUID точек и внутренних идентификаторов.
+
+Зовёт kb/server.py — инструмент kb_search.
 """
 
 import logging
@@ -16,6 +18,7 @@ log = logging.getLogger(__name__)
 
 
 class SearchError(RuntimeError):
+    """Искать нельзя; текст уходит модели, поэтому в нём сказано, что исправить."""
     pass
 
 
@@ -70,6 +73,7 @@ _client: QdrantClient | None = None
 
 
 def client() -> QdrantClient:
+    """Подключение к Qdrant, одно на процесс."""
     global _client
     if _client is None:
         _client = QdrantClient(url=config.QDRANT_URL, timeout=int(config.HTTP_TIMEOUT))
@@ -181,6 +185,7 @@ def search(
     source: str | None = None,
     space: str | None = None,
 ) -> SearchResult:
+    """Куски документов по смыслу. Ниже порога MIN_SCORE не отдаёт, их число — в dropped."""
     if not query or not query.strip():
         raise SearchError("Пустой запрос: нужен вопрос на естественном языке.")
 

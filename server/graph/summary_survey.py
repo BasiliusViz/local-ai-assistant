@@ -1,4 +1,4 @@
-"""Сколько вызовов модели уйдёт на пересказ репозиториев по папкам (guides/PLAN-CB-SUMMARY.md).
+"""Сколько вызовов модели уйдёт на пересказ репозиториев по папкам.
 
 Модель не вызывается. Что модель увидит из файла:
   - маленький файл (до --small байт) — целиком: Jenkins-скрипт из двух шагов по
@@ -57,6 +57,7 @@ def rel_path(source_file: str, repo: str) -> str:
 
 
 def parent_of(path: str) -> str:
+    """Папка файла; у корня репозитория — пустая строка."""
     p = str(PurePosixPath(path).parent)
     return "" if p == "." else p
 
@@ -140,6 +141,7 @@ def survey(nodes, repo: str, files_on_disk: dict[str, int] | None, small: int) -
 
 
 def nodes_from_graph_json(path: Path):
+    """Узлы графа по одному (файл, имя, место): большой graph.json в память не помещается."""
     for ev in read_graph(path):
         if ev[0] == "node":
             d = ev[1]

@@ -6,8 +6,8 @@
 #
 # Строки для cron — обычный прогон раз в два часа, сверка раз в сутки ночью:
 #
-#   30 */2 * * * /srv/local-ai/jira/cron.sh >> /var/log/local-ai-jira.log 2>&1
-#   15 3 * * *   /srv/local-ai/jira/cron.sh --prune >> /var/log/local-ai-jira.log 2>&1
+#   30 */2 * * * /srv/local-ai/server/export/jira/cron.sh >> /var/log/local-ai-jira.log 2>&1
+#   15 3 * * *   /srv/local-ai/server/export/jira/cron.sh --prune >> /var/log/local-ai-jira.log 2>&1
 #
 # Сдвиг на полчаса от Confluence (он стартует в начале чётного часа) не
 # случаен: обе индексации ходят в один эмбеддер, и одновременный старт давал бы

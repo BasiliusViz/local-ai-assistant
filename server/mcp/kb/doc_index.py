@@ -1,7 +1,7 @@
 """Индексация документов (markdown, txt) в коллекцию knowledge.
 
-Замена index-files.ps1 (теперь в win_old/): тот работал только под Windows, а на сервере нужен
-запуск в контейнере. Логика та же, включая все решения, добытые замерами:
+Режет файл на куски, получает для каждого вектор и пишет в Qdrant; повторный запуск трогает
+только изменённые файлы. Решения, проверенные замерами:
 
 1. **Заголовок никогда не становится отдельным чанком.** Раньше «## Откат»
    попадал в базу самостоятельным фрагментом и обгонял в выдаче настоящий
@@ -17,8 +17,8 @@
 5. **Перед записью файла его старые точки удаляются**: документ мог стать
    короче, и хвост остался бы висеть в базе осиротевшим.
 
-Запуск:
-    docker compose exec kb python -m kb.doc_index /data/docs --source confluence
+Запускают server/export/confluence/cron.sh, server/update/update-code.sh (описания кода) и человек:
+    docker compose exec kb python -m kb.doc_index /docs/confluence --source confluence
 """
 
 import argparse
@@ -159,6 +159,7 @@ def split_oversized(text: str, limit: int) -> list[str]:
 
 
 def ensure_collection(client: QdrantClient, name: str) -> None:
+    """Создаёт коллекцию и индексы по полям, если их ещё нет."""
     if client.collection_exists(name):
         return
     client.create_collection(
@@ -187,6 +188,7 @@ def ensure_collection(client: QdrantClient, name: str) -> None:
 
 
 def point_id(source: str, rel: str, idx: int) -> str:
+    """Постоянный номер куска: повторная индексация обновляет запись, а не добавляет вторую."""
     seed = f"{source}|{rel}|{idx}"
     return str(uuid.UUID(hashlib.md5(seed.encode()).hexdigest()))
 

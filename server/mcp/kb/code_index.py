@@ -42,7 +42,7 @@ log = logging.getLogger(__name__)
 CODE_COLLECTION = "code"
 # Код релиза CB18.5 — отдельно, со своим инструментом cb_search: он в разы
 # больше остального кода и забивал бы выдачу code_search. Индексируется
-# вручную (update-cb.sh), см. guides/PLAN-CB.md
+# вручную (server/update/update-cb.sh)
 CB_COLLECTION = "code_cb"
 
 # Языки программирования режутся на функции в kb/code_chunks.py (tree-sitter),

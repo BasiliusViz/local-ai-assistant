@@ -3,6 +3,8 @@
 Отдельно от retriever.py, потому что у кода своя коллекция, свой порог и своя
 подача результата: человеку нужны файл и строки, куда идти править, а не
 пересказ содержимого.
+
+Зовёт kb/server.py — инструменты code_search и cb_search.
 """
 
 import logging
@@ -68,9 +70,8 @@ class CodeHit:
 FULL_TOP = 2
 PREVIEW_CHARS = 600
 # 6000, а не больше: ответ инструмента, правила и описания всех инструментов
-# MCP ложатся в один контекст модели, и при окне 8-16K
-# 9000 символов кода уже давали «message exceeds context limit». С большим
-# контекстом (32K) можно поднять в .env
+# MCP ложатся в один контекст модели, и при малом окне
+# 9000 символов кода его уже переполняли. Окно от 32K — можно поднять в .env
 BUDGET_CHARS = int(os.getenv("KB_CODE_BUDGET_CHARS", "6000"))
 
 
@@ -105,6 +106,7 @@ def shape(hits: list[CodeHit], detailed: bool) -> list[dict]:
 
 
 def available(collection: str = CODE_COLLECTION) -> bool:
+    """Есть ли коллекция: до первой индексации её нет."""
     try:
         return client().collection_exists(collection)
     except Exception:
@@ -127,6 +129,7 @@ def search(
     repo: str | None = None,
     collection: str = CODE_COLLECTION,
 ) -> list[CodeHit]:
+    """Куски кода, ближайшие к запросу по смыслу, лучший первым. repo — часть имени репозитория."""
     if not query.strip():
         return []
 

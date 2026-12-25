@@ -1,5 +1,5 @@
-# Граф кода: тянет репозитории из git, строит граф через Graphify
-# и отдаёт его по MCP.
+# Граф кода: строит граф по репозиториям через Graphify и отдаёт его по MCP.
+# Образ общий для контейнеров code-graph и cb-graph (docker-compose.yml в корне).
 
 FROM python:3.11-slim
 
@@ -98,7 +98,7 @@ COPY jenkins_graph.py test_jenkins_graph.py /app/
 COPY graph_store.py graph_server.py graph_report.py test_graph_store.py cb-entry.sh /app/
 # Карточки репозиториев (cb_repos) и выгрузка в Obsidian — поверх той же базы
 COPY repo_cards.py test_repo_cards.py /app/
-# Подсчёт объёма пересказа по папкам (guides/PLAN-CB-SUMMARY.md)
+# Подсчёт объёма пересказа по папкам перед summarize.py
 COPY summary_survey.py test_summary_survey.py /app/
 RUN chmod +x /app/sync.sh /app/cb-entry.sh
 

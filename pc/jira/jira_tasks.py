@@ -5,8 +5,8 @@
 бот). Документация и код — с сервера LOCAL-AI через MCP kb по HTTP (KB_URL),
 сервер при этом не меняется.
 
-Почему один инструмент собирает всё сам: у маленькой модели контекст 16K, а
-два MCP сразу (локальный и kb) она путает. jira_analyze отдаёт одну пачку не
+Почему один инструмент собирает всё сам: два MCP сразу (локальный и kb)
+модель путает, а длинный ответ переполняет её окно. jira_analyze отдаёт одну пачку не
 длиннее ANALYZE_BUDGET символов и шаблон разбора, который модель заполняет.
 
 Переменные (jira.env или environment конфига OpenCode, рядом с JIRA_URL/JIRA_TOKEN):
@@ -91,6 +91,7 @@ def confirm_ui(question, yes, change="Изменить") -> str:
 
 
 class TaskError(Exception):
+    """Задачу не прочитать; текст показывают человеку."""
     pass
 
 
@@ -175,6 +176,7 @@ def parse_rpc(raw: str, ctype: str) -> dict:
 
 
 def env_kb():
+    """Клиент поиска на сервере; None, если KB_URL не задан."""
     url = os.getenv("KB_URL", "").strip()
     return Kb(url, os.getenv("KB_CA", "").strip()) if url else None
 
@@ -217,6 +219,8 @@ def search_query(summary: str, description: str) -> str:
 
 
 class Tasks:
+    """Мои задачи и разбор задачи; помнит последний список для «анализ задачи 2»."""
+
     def __init__(self, jira_factory, kb_factory=env_kb):
         self.jira_factory = jira_factory
         self.kb_factory = kb_factory

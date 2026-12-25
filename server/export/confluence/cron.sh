@@ -2,7 +2,7 @@
 # Обновление Confluence по расписанию: выгрузка изменившихся страниц и
 # индексация. Вешается на cron раз в два часа, в начале чётного часа:
 #
-#   0 */2 * * * /srv/local-ai/confluence/cron.sh >> /var/log/local-ai-confluence.log 2>&1
+#   0 */2 * * * /srv/local-ai/server/export/confluence/cron.sh >> /var/log/local-ai-confluence.log 2>&1
 #
 # Jira обновляется в те же часы со сдвигом на полчаса (server/export/jira/cron.sh), чтобы две
 # индексации не нагружали эмбеддер одновременно.
