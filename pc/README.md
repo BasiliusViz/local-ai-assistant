@@ -6,7 +6,7 @@
 Можно поставить только Jira, без сервера: шаги 1 и 3.
 
 Поставить по шагам: [INSTALL-LOCAL.md](INSTALL-LOCAL.md) — только свой компьютер, [INSTALL-MCP.md](INSTALL-MCP.md) — ещё и
-поиск на сервере. То же одной страницей для Confluence — [INSTALL.wiki.txt](INSTALL.wiki.txt).
+поиск на сервере. То же одной страницей для Confluence — [INSTALL-FULL.md](INSTALL-FULL.md).
 
 ## Что нужно
 

@@ -110,7 +110,7 @@
 |---|---|
 | `INSTALL-LOCAL.md` | как поставить у себя: OpenCode, Jira, локальные скрипты |
 | `INSTALL-MCP.md` | как подключить сервер: агенты, поиск по документам и коду |
-| `INSTALL.wiki.txt` | обе инструкции одной страницей в разметке Confluence |
+| `INSTALL-FULL.md` | обе инструкции одной страницей, для вставки в Confluence |
 | `install_opencode.py` | ставит в OpenCode агентов, скиллы и подключения к серверу |
 | `opencode.example.jsonc` | образец конфига OpenCode |
 | `make_package.py` | собирает архив для коллег, которым нужна только Jira |
