@@ -7,7 +7,7 @@
 |---|---|
 | чат с моделью и работа с файлами в OpenCode | поиск по документам и Confluence |
 | Jira: мои задачи, разбор, создание, комментарии, правка | поиск по коду и граф вызовов |
-| скрипты Jira в терминале, без чата | агенты `docs`, `code`, `jira-search`, `analyst` |
+| release notes из DefectDojo одним файлом | агенты `docs`, `code`, `jira-search`, `analyst`, `dojo` |
 
 Помощник Jira подключается к OpenCode как MCP, но запускается на вашем компьютере: сервер и открытые
 порты ему не нужны.
@@ -144,6 +144,13 @@ py -3 pc\jira\jira_comment_mcp.py --my
 | Мои задачи | `py -3 pc\jira\jira_comment_mcp.py --my` |
 | Данные для разбора задачи | `py -3 pc\jira\jira_comment_mcp.py --analyze DEMO-12` |
 | Какие поля требует проект Jira | `py -3 pc\jira\jira_audit.py DEMO` |
+| Release notes из DefectDojo | ниже |
+
+Ключ DefectDojo (API v2 Key из профиля) скрипт спросит сам, на экране его не видно:
+
+```powershell
+py -3 pc\tools\dojo_release_notes.py --url https://dojo.company.local --product demo-shop --from release-1.1 --to release-1.2
+```
 
 ## Если не получилось
 

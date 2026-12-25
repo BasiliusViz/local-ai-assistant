@@ -21,6 +21,7 @@
 | `URL-MCP-KB` | `opencode.jsonc`, блок `kb`, и `jira.env` |
 | `URL-MCP-CODE-GRAPH` | `opencode.jsonc`, блок `code-graph` |
 | `URL-MCP-CB-GRAPH` | `opencode.jsonc`, блок `cb-graph` |
+| `URL-MCP-DOJO` | только AppSec: `opencode.jsonc`, блок `dojo` |
 
 ## Шаг 1. Установить программы
 
@@ -36,24 +37,21 @@ git clone ССЫЛКА-НА-GITFLIC C:\Tools\local-ai
 
 ## Шаг 3. Перенести папки
 
-Папка OpenCode, нет её — создать:
+Открыть папку `C:\Tools\local-ai\pc` и скопировать из неё `agents` и `skills` в папку OpenCode:
 
 ```text
 C:\Users\ВАШ-ЛОГИН\.config\opencode
 ```
 
-Из `C:\Tools\local-ai\pc` скопировать в неё:
-
-- папку `skills` целиком;
-- в папку `agents` — четыре файла: `docs.md`, `code.md`, `jira-search.md`, `analyst.md`.
-
-Должно получиться:
+Нет такой папки — создать. Должно получиться:
 
 ```text
-.config\opencode\agents\docs.md, code.md, jira-search.md, analyst.md
+.config\opencode\agents\docs.md, code.md, ...
 .config\opencode\skills\cb-ladder, task-plan
 .config\opencode\opencode.jsonc      <- шаг 5
 ```
+
+Файл `agents\dojo.md` — агент по уязвимостям DefectDojo. Он нужен только AppSec, остальные его удаляют.
 
 ## Шаг 4. Вписать ключ модели
 
@@ -106,7 +104,8 @@ C:\Users\ВАШ-ЛОГИН\.config\opencode
     "jira_jira_issue_edit": "ask",
     "kb_*": "deny",
     "code-graph_*": "deny",
-    "cb-graph_*": "deny"
+    "cb-graph_*": "deny",
+    "dojo_*": "deny"
   },
   "mcp": {
     "kb": {
@@ -150,6 +149,19 @@ C:\Users\ВАШ-ЛОГИН\.config\opencode
 - **Нет доступа к серверу:** удалить блоки `kb`, `code-graph`, `cb-graph` и папки из шага 3 не
   копировать. Jira будет работать.
 - **Свой `opencode.jsonc` уже есть:** модель не менять, перенести к себе содержимое `permission` и `mcp`.
+
+**Только AppSec — уязвимости DefectDojo.** Вставить этот блок в `mcp` перед строкой `"jira": {`:
+
+```json
+    "dojo": {
+      "type": "remote",
+      "url": "URL-MCP-DOJO",
+      "oauth": false,
+      "enabled": true,
+      "timeout": 120000,
+      "codemode": false
+    },
+```
 
 ## Шаг 6. Вписать токен Jira
 
@@ -198,7 +210,7 @@ Jira отвечает, ждём список своих задач:
 py -3 C:\Tools\local-ai\pc\jira\jira_comment_mcp.py --my
 ```
 
-Сервер виден, ждём `TcpTestSucceeded : True`. Так же проверить порты 8011 и 8013:
+Сервер виден, ждём `TcpTestSucceeded : True`. Так же проверить порты 8011 и 8013, для AppSec ещё 8012:
 
 ```powershell
 Test-NetConnection АДРЕС-СЕРВЕРА -Port 8010
