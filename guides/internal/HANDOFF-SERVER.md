@@ -83,7 +83,7 @@
 
 ## Сейчас: разбор проекта для показа коллегам
 
-`guides/internal/SPEC-SHOWCASE.md` и `guides/internal/PLAN-SHOWCASE.md`, ветка `restructure`. Шаг 1г ниже отменён: вместо
+`guides/internal/SPEC-SHOWCASE.md` и `guides/internal/PLAN-SHOWCASE.md`; переключение сервера — `guides/internal/SWITCH.md`. Шаг 1г ниже отменён: вместо
 второго `kb` очищаем от Ollama нынешний.
 
 ## Отменено: 1г, новый `kb` в `server/mcp/`

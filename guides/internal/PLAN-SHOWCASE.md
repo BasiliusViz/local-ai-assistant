@@ -73,86 +73,19 @@ Docker Desktop не запускается: сборка образов и жи�
   `chat_template_kwargs.enable_thinking`, как в проверках `check_vllm.py`.
 - Jira MCP из OpenCode по новому пути.
 
-## Осталось для сессии 2
+# Передача после сессии 2 (25.12.2026)
 
-Шаги 5–9. Дополнительно найдено:
+Ветка `claude/showcase-docs-9abe79`, продолжает ветку сессии 1. Не отправлена, в `main` не влита.
 
-- `COMMANDS.md` в корне наполовину про Continue, `server/README.md` и `guides/internal/HANDOFF-SERVER.md` говорят про «старый kb».
-- `server/export/jira/README.md` и `server/graph/README.md` упоминают Continue.
-- `server/graph/repo_cards.py` читает файлы клонов по символическим ссылкам: чужой репозиторий мог бы подсунуть
-  ссылку на файл вне клона. Было и раньше, не исправлялось; пропускать ссылки в `find_readme` и `walk`.
-- Планы и `HISTORY.md` хранят прежние пути; менять их не нужно, это история.
-- `deploy.sh` ушёл в `old/`, а `server/README.md` с установкой ещё не написан.
+- Шаг 5: README во всех частях, `guides/ARCHITECTURE.md`, `guides/SECURITY.md`; планы и история — в
+  `guides/internal/`, прежние `COMMANDS.md` — в `old/commands/`.
+- Шаг 6: шапки у всех файлов. Описания инструментов MCP не менялись (сверено по коду).
+- `repo_cards.py` не читает ссылки наружу; смена модели не переписывает готовые описания (`--rewrite` — явно).
+- Шаг 7: `make_showcase.py`, архив — `showcase/local-ai.zip`. Распакован отдельно: `docker compose config`,
+  ссылки и тесты проходят.
+- Шаг 8: команды — `SWITCH.md`. Выполняет пользователь.
 
-## Переключение компьютера (Windows)
+Осталось: пройти `SWITCH.md`, влить в `main` (шаг 9).
 
-В основной папке лежат незакоммиченные правки: они уже есть в ветке первым коммитом. Сначала убедиться, что
-новых нет, и только потом сбросить (`guides/presentation/` не трогать). Затем влить ветку и перенести токен:
-
-```powershell
-cd C:\Users\darti\Desktop\LOCAL-AI
-git diff 390446b --stat
-```
-
-Ожидаемы только две строки: `SPEC-SHOWCASE.md` и `PLAN-SHOWCASE.md` как удалённые (в основной папке они не под git).
-Их сверить отдельно: в каждой паре строки должны совпасть.
-
-```powershell
-git hash-object guides/internal/SPEC-SHOWCASE.md; git rev-parse 390446b:guides/internal/SPEC-SHOWCASE.md
-git hash-object guides/internal/PLAN-SHOWCASE.md; git rev-parse 390446b:guides/internal/PLAN-SHOWCASE.md
-```
-
-Есть что-то ещё — сначала разобраться. Нет — продолжать:
-
-```powershell
-git restore .
-Remove-Item guides\SPEC-SHOWCASE.md, guides\PLAN-SHOWCASE.md
-git merge claude/restructure-40dc96
-Move-Item opencode\jira\jira.env pc\jira\jira.env
-```
-
-В `%USERPROFILE%\.config\opencode\opencode.jsonc` в пути к `jira_comment_mcp.py` заменить `opencode/jira` на `pc/jira`,
-перезапустить OpenCode. До этого Jira в OpenCode не работает: файла на старом месте нет. Агенты переустанавливать
-не нужно, их файлы не менялись.
-
-## Переключение сервера
-
-Нужна отправленная ветка (или уже влитый `main`). Не проверялось, Docker здесь нет.
-
-```bash
-cd /srv/local-ai
-git status --short | grep -v '^??'          # должно быть пусто
-bash server/check.sh                        # отчёт «до»; скопировать data/server-check.txt
-systemctl list-units 'local-ai-*.service' --state=activating   # пусто — обновление сейчас не идёт
-# пометить рабочие образы: на них откатываемся
-for s in kb dojo code-graph cb-graph; do docker tag "$(docker inspect -f '{{.Image}}' $s)" "$(docker inspect -f '{{.Config.Image}}' $s):before"; done
-docker images | grep before                 # должно быть четыре строки
-
-git fetch && git switch claude/restructure-40dc96
-docker compose config -q
-docker compose build kb dojo code-graph cb-graph    # упало — дальше не идти: git switch main, всё работает как было
-sudo systemctl stop 'local-ai-*.timer'
-docker rm -f open-webui webui-tls ollama-gate reranker      # если были; том с чатами остаётся
-docker compose up -d kb dojo code-graph cb-graph
-sudo ./server/schedule/install-timers.sh    # от того же пользователя, что раньше; без systemd — install-cron.sh
-bash server/checks/check.sh                 # отчёт «после», сравнить с «до»
-```
-
-- `.env` не меняется. `repos/list.txt` и `repos/cb.txt` можно не переносить: скрипты найдут их на старом месте.
-- Переиндексация не нужна: `CHUNKER_VERSION`, коллекции и папки прежние.
-- До `install-timers.sh` расписание не работает: старые юниты зовут скрипты, которых больше нет.
-- `server/.env` для gate, если его уже завели, — в `server/gate/.env`.
-- **Описания репозиториев.** Ночью `summarize.py` теперь пойдёт в vLLM и перепишет все описания заново: имя модели
-  входит в отметку «уже описано». Это часы работы модели; юнит обрывается через 3 часа и продолжает следующей
-  ночью. Сначала попробовать на одном: `python3 server/graph/summarize.py run --repo <имя>`.
-
-Откат — на помеченные образы, без сборки: в `main` образ графа не собирается (старая ошибка, найдена на ревью:
-`summary_survey.py` есть в `Dockerfile`, но не в `.dockerignore`; в ветке исправлено).
-
-```bash
-git switch main
-for s in kb dojo code-graph cb-graph; do i=$(docker inspect -f '{{.Config.Image}}' $s); docker tag "$i:before" "$i:latest"; done
-docker compose up -d kb dojo code-graph cb-graph
-sudo ./install-timers.sh
-docker compose --profile webui up -d --no-build     # только если веб-чат был нужен
-```
+Найдено, не исправлено: `summary_survey.disk_files` (его зовёт `summarize.py`), `kb/code_index.py` и
+`jenkins_graph.py` тоже читают файлы клонов по символическим ссылкам. Нужна та же проверка, что `leads_out`.
