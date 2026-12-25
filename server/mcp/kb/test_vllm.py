@@ -77,6 +77,14 @@ def test_embedder_from_env_file_names(vllm):
     assert Stub.seen[0][1]["Authorization"] == "Bearer k"
 
 
+def test_empty_embedder_key_means_no_key(vllm):
+    """Пустой VLLM_EMBED_API_KEY — без ключа: ключ модели на эмбеддер не уходит."""
+    url, setup = vllm
+    setup(VLLM_EMBED_URL=url, VLLM_EMBED_API_KEY="", VLLM_API_KEY="k", KB_EMBED_URL="")
+    embedder.embed("проверка")
+    assert "Authorization" not in Stub.seen[0][1]
+
+
 def test_no_embedder_address(vllm):
     _, setup = vllm
     setup(KB_EMBED_URL="", VLLM_EMBED_URL="")

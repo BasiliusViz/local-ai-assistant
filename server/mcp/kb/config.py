@@ -57,7 +57,8 @@ def _env(name: str, *fallbacks: str, default: str = "") -> str:
 
 def _env_set(*names: str, default: str) -> str:
     """Первая ЗАДАННАЯ переменная, даже пустая: у префикса пустая строка — осмысленное
-    значение (для x-api-key), и подменять её на Bearer нельзя."""
+    значение (для x-api-key), и подменять её на Bearer нельзя. У ключа пустая строка — «без
+    ключа»: иначе ключ модели ушёл бы на чужой эмбеддер. Так же читает docker-compose.yml."""
     return next((os.environ[n] for n in names if n in os.environ), default)
 
 
@@ -74,22 +75,25 @@ def _auth(key: str, header: str, prefix: str) -> dict[str, str]:
 
 # Эмбеддер и модель — vLLM, OpenAI-совместимый /v1. Адреса раздельные: это разные серверы.
 # Разные шлюзы ждут ключ по-разному: Bearer — стандарт, x-api-key — у прокси.
+# OLLAMA_* — запас для старых .env, как в docker-compose.yml.
 EMBED_URL = with_v1(_env("KB_EMBED_URL", "VLLM_EMBED_URL"))
 EMBED_MODEL = _env("KB_EMBED_MODEL", "VLLM_EMBED_MODEL", default="bge-m3")
 EMBED_DIM = 1024
 EMBED_HEADERS = _auth(
-    _env("KB_EMBED_API_KEY", "VLLM_EMBED_API_KEY", "VLLM_API_KEY"),
-    _env("KB_EMBED_AUTH_HEADER", "VLLM_EMBED_AUTH_HEADER", "VLLM_AUTH_HEADER", default="Authorization"),
-    _env_set("KB_EMBED_AUTH_PREFIX", "VLLM_EMBED_AUTH_PREFIX", "VLLM_AUTH_PREFIX", default="Bearer "),
+    _env_set("KB_EMBED_API_KEY", "VLLM_EMBED_API_KEY", "VLLM_API_KEY", "OLLAMA_API_KEY", default=""),
+    _env("KB_EMBED_AUTH_HEADER", "VLLM_EMBED_AUTH_HEADER", "VLLM_AUTH_HEADER", "OLLAMA_AUTH_HEADER",
+         default="Authorization"),
+    _env_set("KB_EMBED_AUTH_PREFIX", "VLLM_EMBED_AUTH_PREFIX", "VLLM_AUTH_PREFIX", "OLLAMA_AUTH_PREFIX",
+             default="Bearer "),
 )
 
 # Модель нужна только отчёту по уязвимостям (kb/report.py --advice). Поиск её не вызывает
 LLM_URL = with_v1(_env("KB_LLM_URL", "VLLM_URL"))
 LLM_MODEL = _env("KB_LLM_MODEL", "VLLM_MODEL")  # пусто — первая из /v1/models
 LLM_HEADERS = _auth(
-    _env("KB_LLM_API_KEY", "VLLM_API_KEY"),
-    _env("KB_LLM_AUTH_HEADER", "VLLM_AUTH_HEADER", default="Authorization"),
-    _env_set("KB_LLM_AUTH_PREFIX", "VLLM_AUTH_PREFIX", default="Bearer "),
+    _env_set("KB_LLM_API_KEY", "VLLM_API_KEY", "OLLAMA_API_KEY", default=""),
+    _env("KB_LLM_AUTH_HEADER", "VLLM_AUTH_HEADER", "OLLAMA_AUTH_HEADER", default="Authorization"),
+    _env_set("KB_LLM_AUTH_PREFIX", "VLLM_AUTH_PREFIX", "OLLAMA_AUTH_PREFIX", default="Bearer "),
 )
 
 # Qdrant

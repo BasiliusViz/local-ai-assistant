@@ -262,6 +262,8 @@ old/                       УСТАРЕВШЕЕ, раздел 4
    `check-cb*.{py,sh}`, корневой `COMMANDS.md` (живое перейдёт в README в сессии 2).
 10. **Описания репозиториев пойдут заново.** Имя модели входит в отметку «уже описано», поэтому со сменой модели
     `summarize.py` перепишет всё: первые ночные прогоны будут долгими.
+11. **Образ графа не собирался и до переноса:** `summary_survey.py` стоял в `COPY`, но не в `.dockerignore`. Исправлено,
+    есть тест на оба образа (`server/mcp/test_docker_context.py`).
 
 ## 12. Куда уехал каждый файл
 
@@ -310,4 +312,4 @@ old/                       УСТАРЕВШЕЕ, раздел 4
 | `win_old/` | `old/windows-server/` | `.env.windows.example`, `QUICKSTART-WINDOWS.md`, `deploy.ps1`, `healthcheck.ps1`, `index-files.ps1`, `init-collection.ps1`, `update-code.ps1` | никто |
 
 Новые: `old/README.md`, `old/webui/docker-compose.old.yml` (вырезанные сервисы), `server/mcp/conftest.py`,
-`server/mcp/kb/test_vllm.py`.
+`server/mcp/kb/test_vllm.py`, `server/mcp/test_docker_context.py`.

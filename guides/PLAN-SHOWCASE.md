@@ -26,7 +26,7 @@
 ## Проверять на каждом шаге
 
 - Тесты `kb`, `code`, `confluence`, `repos`, `jira`, `opencode/jira`, `server/eval`, установщика: не
-  меньше, чем проходило на шаге 0 (513, сейчас 517). Независимые наборы — одновременно.
+  меньше, чем проходило на шаге 0 (513, сейчас 520). Независимые наборы — одновременно.
 - `bash -n` на всех `.sh`, `python -m py_compile` на всех `.py`; `.sh` — только LF.
 - Поиск старых путей (`kb/`, `opencode/jira`, `./update-code.sh` и прочих) по живым файлам.
 - Описания инструментов MCP: менять только слова про Continue, их читает модель.
@@ -55,12 +55,12 @@ Docker Desktop не запускается: сборка образов и жи�
 
 | Тесты | До | Сейчас |
 |---|---|---|
-| kb | 132 (30 ждут Qdrant) | 140 (+8, `test_vllm.py`) |
+| kb | 132 (30 ждут Qdrant) | 143 (+9 `test_vllm.py`, +2 `test_docker_context.py`) |
 | граф | 84 | 80 (−6 ушли в `old/` с `mcp_prefix.py`, +2 про vLLM) |
 | Confluence / Jira / repos | 27 / 13 / 45 | 27 / 13 / 45 |
 | Jira на компьютере / установщик / eval | 165 / 14 / 33 | 165 / 14 / 33 |
 | gate | 26 ждут Docker | 26 ждут Docker |
-| **Всего прошло** | **513** | **517** |
+| **Всего прошло** | **513** | **520** |
 
 Проверено ещё: `docker compose config` до и после на трёх выдуманных `.env` — порты, папки данных, ключи и адреса
 эмбеддера те же; раскладка образа `kb`, собранная по строкам `COPY`, проходит те же тесты; расписание в
@@ -79,6 +79,8 @@ Docker Desktop не запускается: сборка образов и жи�
 
 - `COMMANDS.md` в корне наполовину про Continue, `server/README.md` и `server/HANDOFF.md` говорят про «старый kb».
 - `server/export/jira/README.md` и `server/graph/README.md` упоминают Continue.
+- `server/graph/repo_cards.py` читает файлы клонов по символическим ссылкам: чужой репозиторий мог бы подсунуть
+  ссылку на файл вне клона. Было и раньше, не исправлялось; пропускать ссылки в `find_readme` и `walk`.
 - Планы и `HISTORY.md` хранят прежние пути; менять их не нужно, это история.
 - `deploy.sh` ушёл в `old/`, а `server/README.md` с установкой ещё не написан.
 
@@ -92,7 +94,15 @@ cd C:\Users\darti\Desktop\LOCAL-AI
 git diff 390446b --stat
 ```
 
-Пусто (кроме `guides/presentation/`) — можно продолжать:
+Ожидаемы только две строки: `SPEC-SHOWCASE.md` и `PLAN-SHOWCASE.md` как удалённые (в основной папке они не под git).
+Их сверить отдельно: в каждой паре строки должны совпасть.
+
+```powershell
+git hash-object guides/SPEC-SHOWCASE.md; git rev-parse 390446b:guides/SPEC-SHOWCASE.md
+git hash-object guides/PLAN-SHOWCASE.md; git rev-parse 390446b:guides/PLAN-SHOWCASE.md
+```
+
+Есть что-то ещё — сначала разобраться. Нет — продолжать:
 
 ```powershell
 git restore .
@@ -114,13 +124,16 @@ cd /srv/local-ai
 git status --short | grep -v '^??'          # должно быть пусто
 bash server/check.sh                        # отчёт «до»; скопировать data/server-check.txt
 systemctl list-units 'local-ai-*.service' --state=activating   # пусто — обновление сейчас не идёт
-sudo systemctl stop 'local-ai-*.timer'
-# веб-чат и реранкер, если запущены: после обновления compose их уже не знает. Том с чатами остаётся
-docker compose --profile webui --profile quality rm -sf open-webui webui-tls ollama-gate reranker
+# пометить рабочие образы: на них откатываемся
+for s in kb dojo code-graph cb-graph; do docker tag "$(docker inspect -f '{{.Image}}' $s)" "$(docker inspect -f '{{.Config.Image}}' $s):before"; done
+docker images | grep before                 # должно быть четыре строки
 
 git fetch && git switch claude/restructure-40dc96
 docker compose config -q
-docker compose up -d --build kb dojo code-graph cb-graph
+docker compose build kb dojo code-graph cb-graph    # упало — дальше не идти: git switch main, всё работает как было
+sudo systemctl stop 'local-ai-*.timer'
+docker rm -f open-webui webui-tls ollama-gate reranker      # если были; том с чатами остаётся
+docker compose up -d kb dojo code-graph cb-graph
 sudo ./server/schedule/install-timers.sh    # от того же пользователя, что раньше; без systemd — install-cron.sh
 bash server/checks/check.sh                 # отчёт «после», сравнить с «до»
 ```
@@ -133,4 +146,13 @@ bash server/checks/check.sh                 # отчёт «после», сра�
   входит в отметку «уже описано». Это часы работы модели; юнит обрывается через 3 часа и продолжает следующей
   ночью. Сначала попробовать на одном: `python3 server/graph/summarize.py run --repo <имя>`.
 
-Откат: `git switch main`, та же команда `docker compose up -d --build …`, затем `sudo ./install-timers.sh`.
+Откат — на помеченные образы, без сборки: в `main` образ графа не собирается (старая ошибка, найдена на ревью:
+`summary_survey.py` есть в `Dockerfile`, но не в `.dockerignore`; в ветке исправлено).
+
+```bash
+git switch main
+for s in kb dojo code-graph cb-graph; do i=$(docker inspect -f '{{.Config.Image}}' $s); docker tag "$i:before" "$i:latest"; done
+docker compose up -d kb dojo code-graph cb-graph
+sudo ./install-timers.sh
+docker compose --profile webui up -d --no-build     # только если веб-чат был нужен
+```

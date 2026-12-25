@@ -151,7 +151,7 @@ for f in /etc/systemd/system/docker.service.d/*.conf "$HOME/.docker/config.json"
         | sed 's/:[^:@/]*@/:***@/' | sed "s|^|  $f: |"
 done
 [ -r .env ] && grep -E '^(PIP_INDEX_URL|VLLM_URL|VLLM_EMBED_URL|CONFLUENCE_URL|JIRA_URL|DOJO_URL)=' .env \
-    | sed 's/^/  .env: /'
+    | sed -E 's#(://)[^/@]*@#\1***@#; s/^/  .env: /'
 
 echo
 echo "=== 2. Маршруты и брандмауэр сервера (без отправки) ==="

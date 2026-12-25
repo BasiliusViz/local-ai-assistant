@@ -29,7 +29,7 @@ OpenCode ──Bearer <токен>──> gate :8020 ─┬─ /kb/mcp          
 - Без HTTPS токен идёт по сети открытым текстом.
 - Токен один на всех: кто спросил, не видно. Утёк — сменить в `.env`, `docker compose up -d`,
   раздать новый.
-- Compose запускать **из папки `server/`**: в корневом `.env` стоит `COMPOSE_PROJECT_NAME`
+- Compose запускать **из папки `server/gate/`**: в корневом `.env` стоит `COMPOSE_PROJECT_NAME`
   старого стека.
 - `server/gate/.env` в git не попадает. Токены видны тому, кто может выполнить `docker inspect`.
 

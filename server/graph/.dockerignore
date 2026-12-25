@@ -14,3 +14,5 @@
 !test_graph_store.py
 !repo_cards.py
 !test_repo_cards.py
+!summary_survey.py
+!test_summary_survey.py
