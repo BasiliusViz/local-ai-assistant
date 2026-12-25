@@ -159,7 +159,7 @@ Obsidian — только тесты, `guides/internal/PLAN-CB-GRAPH.md`).
 ## Следующий шаг
 
 Разбор проекта и показ коллегам: `guides/internal/PLAN-SHOWCASE.md`. Осталось: переключить сервер и
-компьютер (`guides/internal/SWITCH.md`), влить в `main`.
+компьютер (`guides/internal/SWITCH.md`).
 Агенты OpenCode и вход по токену — `guides/internal/PLAN-SERVER.md`; второй `kb` с нуля не пишем.
 
 Jira из Continue (`pc/jira/`, 07.12.2026): на тестовой Jira проверены мои задачи,

@@ -1,20 +1,11 @@
 # Переключение на новую структуру
 
 По порядку, по одной команде. После каждой — чего ждать; не совпало — остановиться и не идти дальше.
-Порядок: А (отправить ветку) → Б (сервер) → В (OpenCode) → Г (влить в `main`). Откат сервера — в конце.
+Новая версия уже в `main` на GitHub. Порядок: Б (сервер) → В (этот компьютер). Откат сервера — в конце.
+Прежняя версия — коммит `ec26b1d`.
 
 **Не проверялось:** сборка образов и запуск на сервере. На рабочей машине Docker не работает, там проверены
 `docker compose config` и тесты. Данные не меняются: база, папки, порты и `.env` прежние, переиндексации нет.
-
-## А. На этом компьютере (PowerShell)
-
-Отправить ветку, `main` не меняется:
-
-```powershell
-git -C C:\Users\darti\Desktop\LOCAL-AI push origin claude/showcase-docs-9abe79
-```
-
-Ждём `new branch`.
 
 ## Б. Сервер
 
@@ -76,13 +67,13 @@ docker images | grep -c before
 
 Ждём `4`. Меньше — **дальше не идти**: откатываться будет не на что.
 
-**9.** Перейти на ветку:
+**9.** Взять новую версию:
 
 ```bash
-git fetch origin && git switch claude/showcase-docs-9abe79
+git pull
 ```
 
-Ждём `Switched to a new branch`.
+Ждём `Fast-forward`.
 
 **10.** Собрать образы. Поиск в это время работает:
 
@@ -90,8 +81,8 @@ git fetch origin && git switch claude/showcase-docs-9abe79
 docker compose build kb dojo code-graph cb-graph
 ```
 
-Ждём конец без `ERROR`. Упало — `git switch main && sudo systemctl start 'local-ai-*.timer'`: контейнеры
-не трогались, всё как было.
+Ждём конец без `ERROR`. Упало — `git switch --detach ec26b1d && sudo systemctl start 'local-ai-*.timer'`:
+контейнеры не трогались, всё как было.
 
 **11.** Запустить новое. Поиск прервётся примерно на минуту:
 
@@ -144,30 +135,54 @@ docker stop open-webui webui-tls ollama-gate reranker
 
 ## В. Компьютер с OpenCode (PowerShell)
 
-Агенты переустанавливать не нужно: их тексты и адреса прежние. Меняется только место скриптов Jira.
+В папке проекта лежат незакоммиченные правки; 25.12.2026 проверено, что все они уже есть в новой версии.
 
-**1.** Откуда OpenCode запускает Jira:
+**1.** Копия правок на всякий случай:
+
+```powershell
+cd C:\Users\darti\Desktop\LOCAL-AI
+```
+
+```powershell
+git diff --output=..\local-ai-before.patch
+```
+
+**2.** Нет ли новых правок с тех пор:
+
+```powershell
+git diff 390446b --stat -- . ":!guides/presentation"
+```
+
+Ждём ровно две строки: `PLAN-SHOWCASE.md` и `SPEC-SHOWCASE.md`. Есть другие — остановиться.
+
+**3.** Убрать правки, которые уже в новой версии, и взять её:
+
+```powershell
+git restore .
+```
+
+```powershell
+Remove-Item guides\SPEC-SHOWCASE.md, guides\PLAN-SHOWCASE.md
+```
+
+```powershell
+git pull
+```
+
+Ждём `Fast-forward`.
+
+**4.** Откуда OpenCode запускает Jira:
 
 ```powershell
 Select-String -Path $env:USERPROFILE\.config\opencode\opencode.jsonc -Pattern 'jira_comment_mcp.py'
 ```
 
-В пути нет `opencode/jira` (отдельная папка вроде `C:/Tools/jira-opencode`) — **больше ничего не нужно**,
-перейти к проверке. Есть — выполнить 2–4 в папке проекта.
-
-**2.** Взять ветку (в папке не должно быть своих правок):
-
-```powershell
-git fetch origin; git switch claude/showcase-docs-9abe79
-```
-
-**3.** Перенести файл с токеном:
+В пути нет `opencode/jira` (отдельная папка вроде `C:/Tools/jira-opencode`) — больше ничего не нужно.
+Есть — перенести файл с токеном:
 
 ```powershell
 Move-Item opencode\jira\jira.env pc\jira\jira.env
 ```
-
-**4.** Проверить доступ:
 
 ```powershell
 py -3 pc\jira\jira_comment_mcp.py --my
@@ -179,59 +194,9 @@ py -3 pc\jira\jira_comment_mcp.py --my
 **Проверка в новом чате:** «спроси субагента docs: …» (вопрос с известным ответом) — ответ со ссылкой;
 «мои задачи» — список.
 
-**Назад:** `Move-Item pc\jira\jira.env opencode\jira\jira.env`, `git switch main`, вернуть путь в конфиге.
+## Г. Через неделю
 
-## Г. Влить в `main` — когда Б и В прошли
-
-В основной папке лежат незакоммиченные правки; 25.12.2026 проверено, что все они уже есть в ветке.
-
-**1.** Убедиться, что новых с тех пор нет:
-
-```powershell
-cd C:\Users\darti\Desktop\LOCAL-AI
-```
-
-```powershell
-git diff 390446b --stat -- . ":!guides/presentation"
-```
-
-Ждём ровно две строки: `PLAN-SHOWCASE.md` и `SPEC-SHOWCASE.md`. Есть другие — остановиться.
-
-**2.** Копия правок на всякий случай:
-
-```powershell
-git diff --output=..\local-ai-before.patch
-```
-
-**3.** Убрать правки, которые уже в ветке:
-
-```powershell
-git restore .
-```
-
-```powershell
-Remove-Item guides\SPEC-SHOWCASE.md, guides\PLAN-SHOWCASE.md
-```
-
-**4.** Влить и отправить:
-
-```powershell
-git merge claude/showcase-docs-9abe79
-```
-
-Ждём `Fast-forward`.
-
-```powershell
-git push origin main
-```
-
-**5.** Сервер — обратно на `main`, пересборка не нужна, код тот же:
-
-```bash
-git switch main && git pull
-```
-
-**6.** Через неделю убрать старые образы на сервере:
+Убрать старые образы на сервере:
 
 ```bash
 docker images --format '{{.Repository}}:{{.Tag}}' | grep ':before$' | xargs docker rmi
@@ -247,10 +212,10 @@ docker images --format '{{.Repository}}:{{.Tag}}' | grep ':before$' | xargs dock
 sudo systemctl stop 'local-ai-*.timer'
 ```
 
-**2.**
+**2.** Прежняя версия файлов; вернуться к новой потом — `git switch main`:
 
 ```bash
-git switch main
+git switch --detach ec26b1d
 ```
 
 **3.** Вернуть помеченные образы:
