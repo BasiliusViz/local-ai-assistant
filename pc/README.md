@@ -14,7 +14,7 @@
 - Python 3 (`py -3 --version`). Пакеты ставить не нужно.
 - Для поиска — доступ к портам 8010 и 8011 сервера.
 
-Команды — из корня проекта. Нужны обе папки, `pc/` и `server/`: установщик берёт оттуда клиент MCP.
+Команды — из корня проекта.
 
 ## 1. Модель
 
@@ -23,22 +23,8 @@
 
 ## 2. Агенты и поиск
 
-Проверить, ничего не меняя. Вместо `server.company.local` — адрес вашего сервера, без `http://` и порта:
-
-```powershell
-py -3 pc/install_opencode.py check --server server.company.local
-```
-
-Ждём `[+]` у каждого сервера и «Всё готово к установке». Закройте OpenCode и поставьте:
-
-```powershell
-py -3 pc/install_opencode.py install --server server.company.local
-```
-
-- AppSec добавляет `--dojo`: появится агент по уязвимостям.
-- У настольного приложения версию узнать нельзя: посмотрите её в «О программе» и, если там 2.x,
-  добавьте `--any-version`.
-- Копия прежнего конфига — в `~/.config/opencode/local-ai-backup/`. Обновить потом — та же команда.
+Скопировать `agents/` и `skills/` в `%USERPROFILE%\.config\opencode` и вписать адреса сервера в
+`opencode.jsonc` — по шагам в [INSTALL-MCP.md](INSTALL-MCP.md).
 
 | Агент | Что делает | Куда ходит |
 |---|---|---|
@@ -101,7 +87,7 @@ Allow always: иначе дальше OpenCode спрашивать не буд�
 | Что видно | Что сделать |
 |---|---|
 | `kb не отвечает` | порт закрыт сетью, VPN или брандмауэром; выручит проброс по SSH, ниже |
-| `check` проходит, а в OpenCode серверы не подключены | мешает прокси: добавить адрес сервера в переменную `NO_PROXY` |
+| Порт открыт, а в OpenCode серверы не подключены | мешает прокси: добавить адрес сервера в переменную `NO_PROXY` |
 | `Unknown tool 'tools.jira…'` | в блок `mcp` → `jira` добавить `"codemode": false` |
 | `401` от Jira | токен неверный или истёк |
 | Ошибка SSL | в `jira.env`: `JIRA_CA=C:/путь/корневой-сертификат.pem` |
@@ -114,11 +100,7 @@ ssh -N -L 8010:127.0.0.1:8010 -L 8011:127.0.0.1:8011 -L 8012:127.0.0.1:8012 user
 
 ## Убрать
 
-```powershell
-py -3 pc/install_opencode.py remove
-```
-
-Удаляет только своё. Jira — убрать блок `jira` из конфига, удалить `jira.env` и отозвать токен.
+Удалить файлы агентов из `.config\opencode\agents`, блоки `kb` и `code-graph` из `mcp`. Jira — убрать блок `jira` из конфига, удалить `jira.env` и отозвать токен.
 
 ## Остальное в папке
 
@@ -126,6 +108,7 @@ py -3 pc/install_opencode.py remove
 |---|---|
 | `make_package.py`, `package/` | собрать папку и zip «только Jira» для коллег: `py -3 pc/make_package.py`, результат в `pc/dist/` |
 | `tools/dojo_release_notes.py` | release notes по устранённым уязвимостям одним файлом, со своим ключом DefectDojo |
-| `agents/`, `skills/` | тексты агентов и скиллов, их ставит `install_opencode.py` |
+| `agents/`, `skills/` | тексты агентов и скиллов: их копируют в папку OpenCode |
+| `install_opencode.py` | делает то же копирование и правку конфига сам; необязателен |
 
 Тесты: `python -m pytest pc -q -p no:anyio`.

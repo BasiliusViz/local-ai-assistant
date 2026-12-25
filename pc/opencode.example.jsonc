@@ -1,5 +1,5 @@
 // Образец конфига OpenCode: модель через шлюз и Jira с личным токеном.
-// Агентов, скиллы и поиск на сервере дописывает pc/install_opencode.py.
+// Как добавить агентов и поиск на сервере — pc/INSTALL-MCP.md.
 //
 // Куда класть (глобальный конфиг пользователя):
 //   Windows:      %USERPROFILE%\.config\opencode\opencode.jsonc

@@ -27,12 +27,9 @@ git clone АДРЕС-РЕПОЗИТОРИЯ C:\Tools\local-ai; cd C:\Tools\local
 **3. Добавить свой токен Jira.** Скопировать `pc/jira/jira.env.example` в `pc/jira/jira.env`, вписать
 `JIRA_URL` и `JIRA_TOKEN`. Открыть OpenCode, написать `мои задачи` — без сервера это всё.
 
-**4. Есть сервер — подключить его.** Закрыть OpenCode, вместо `server.company.local` вписать адрес (у
-приложения с окном добавить `--any-version`):
-
-```powershell
-py -3 pc/install_opencode.py install --server server.company.local
-```
+**4. Есть сервер — подключить его.** Скопировать `pc/agents` и `pc/skills` в папку
+`%USERPROFILE%\.config\opencode`, вписать адреса сервера в `opencode.jsonc` —
+[что именно](pc/INSTALL-MCP.md). Перезапустить OpenCode.
 
 Поставить сам сервер — [server/INSTALL.md](server/INSTALL.md).
 

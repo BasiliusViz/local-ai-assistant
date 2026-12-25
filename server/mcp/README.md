@@ -129,7 +129,7 @@ def kb_sources() -> dict:
    `python3 server/checks/check_mcp.py`.
 5. **Разрешите инструмент агенту**: в `pc/agents/docs.md` три строки по образцу соседних:
    `- action: kb_kb_sources` (имя сервера, потом инструмента), `resource: "*"`, `effect: allow`. Затем каждый
-   пользователь повторяет `py -3 pc/install_opencode.py install --server ...`. Неразрешённое агенту запрещено.
+   пользователь заново копирует `pc/agents` в папку OpenCode. Неразрешённое агенту запрещено.
 6. Новая переменная окружения — ещё и в `docker-compose.yml`, иначе в контейнере её не будет.
 7. Напишите тест рядом, `kb/test_*.py`.
 

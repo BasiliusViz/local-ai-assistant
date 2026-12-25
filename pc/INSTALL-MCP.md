@@ -1,7 +1,7 @@
 # Подключить сервер: поиск по документам и коду
 
 Для тех, у кого **есть доступ к серверу LOCAL-AI**. Сначала пройти [INSTALL-LOCAL.md](INSTALL-LOCAL.md):
-OpenCode, модель, Jira. Здесь — ещё три шага, и к локальным инструментам добавятся серверные.
+OpenCode, модель, Jira. Здесь — ещё четыре шага, и к локальным инструментам добавятся серверные.
 
 | Агент | Что даёт | Порт сервера |
 |---|---|---|
@@ -22,28 +22,63 @@ Test-NetConnection server.company.local -Port 8010
 Ждём `TcpTestSucceeded : True`. `False` — порт закрыт, нужны VPN или правило в брандмауэре. До этого
 работайте по [INSTALL-LOCAL.md](INSTALL-LOCAL.md).
 
-## 2. Поставить агентов
+## 2. Скопировать агентов
 
-Из папки проекта. Сначала проверка, она ничего не меняет:
-
-```powershell
-py -3 pc/install_opencode.py check --server server.company.local
-```
-
-Ждём «Всё готово к установке». Закрыть OpenCode и поставить:
+Закрыть OpenCode. Из папки проекта скопировать агентов и скилл, старые файлы заменятся:
 
 ```powershell
-py -3 pc/install_opencode.py install --server server.company.local
+New-Item -ItemType Directory -Force $env:USERPROFILE\.config\opencode\agents, $env:USERPROFILE\.config\opencode\skills | Out-Null
 ```
 
-- «Не узнал версию OpenCode» — так бывает у приложения с окном. Если в «О программе» 2.x, добавить
-  в конец `--any-version`.
-- Команда AppSec добавляет `--dojo`: появится агент по уязвимостям.
-- Копию прежнего конфига установщик делает сам.
+```powershell
+Copy-Item pc\agents\*.md $env:USERPROFILE\.config\opencode\agents\ -Force
+```
 
-Обновить потом — `git pull` и ещё раз команда `install`.
+```powershell
+Copy-Item pc\skills\task-plan $env:USERPROFILE\.config\opencode\skills\ -Recurse -Force
+```
 
-## 3. Документы и код в разборе задачи
+Файл `dojo.md` нужен только AppSec, остальные удаляют его из `.config\opencode\agents`.
+
+## 3. Прописать сервер в конфиге
+
+Открыть `%USERPROFILE%\.config\opencode\opencode.jsonc`, сначала сделав его копию.
+
+**В `permission`** последними, после строк `jira_jira_…`, добавить:
+
+```json
+"kb_*": "deny",
+"code-graph_*": "deny",
+"dojo_*": "deny"
+```
+
+Так и надо: поиском пользуются агенты, у них своё разрешение.
+
+**В `mcp`** перед строкой `"jira": {` вставить, заменив адрес сервера:
+
+```json
+"kb": {
+  "type": "remote",
+  "url": "http://server.company.local:8010/mcp",
+  "oauth": false,
+  "enabled": true,
+  "timeout": 120000,
+  "codemode": false
+},
+"code-graph": {
+  "type": "remote",
+  "url": "http://server.company.local:8011/mcp",
+  "oauth": false,
+  "enabled": true,
+  "timeout": 120000,
+  "codemode": false
+},
+```
+
+Между строками и блоками нужны запятые, после последнего — нет. AppSec добавляет такой же блок с
+именем `dojo` и портом 8012.
+
+## 4. Документы и код в разборе задачи
 
 В `pc\jira\jira.env` убрать `#` у строки `KB_URL` и вписать адрес:
 
@@ -53,7 +88,9 @@ KB_URL=http://server.company.local:8010/mcp
 
 Полностью перезапустить OpenCode.
 
-## 4. Проверить в чате
+Обновить потом — `git pull` и повторить шаг 2.
+
+## 5. Проверить в чате
 
 | Написать | Должно быть |
 |---|---|
@@ -67,8 +104,9 @@ KB_URL=http://server.company.local:8010/mcp
 
 | Что видно | Что сделать |
 |---|---|
-| `kb не отвечает` | порт закрыт: VPN, брандмауэр; можно пробросить порты по SSH — [pc/README.md](README.md#если-не-работает) |
-| `check` проходит, а в OpenCode поиска нет | мешает прокси: добавить адрес сервера в переменную среды `NO_PROXY` |
-| `нет файла …opencode.jsonc` | не пройден шаг 4 из [INSTALL-LOCAL.md](INSTALL-LOCAL.md) |
+| Не ищет по документам и коду | порт закрыт: VPN, брандмауэр; можно пробросить порты по SSH — [pc/README.md](README.md#если-не-работает) |
+| Порт открыт, а поиска нет | мешает прокси: добавить адрес сервера в переменную среды `NO_PROXY` |
+| OpenCode не запускается или ругается на конфиг | лишняя или пропущенная запятая; вернуть копию и повторить шаг 3 |
+| Не видит агентов | `agents` и `skills` должны лежать рядом с `opencode.jsonc`; OpenCode должен быть 2.x |
 
-Убрать агентов и поиск, Jira останется: `py -3 pc/install_opencode.py remove`.
+Убрать поиск, Jira останется: удалить эти файлы агентов, блоки `kb` и `code-graph` и строки из шага 3.
