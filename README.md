@@ -11,8 +11,8 @@
 
 | Что у вас есть | Что будет работать | Инструкция |
 |---|---|---|
-| Только свой компьютер | чат, Jira со своим токеном, локальные скрипты | шаги 1–3, [подробно](guides/INSTALL-LOCAL.md) |
-| Ещё и доступ к серверу | то же + поиск по документам и коду, агенты | шаги 1–4, [подробно](guides/INSTALL-MCP.md) |
+| Только свой компьютер | чат, Jira со своим токеном, локальные скрипты | шаги 1–3, [подробно](pc/INSTALL-LOCAL.md) |
+| Ещё и доступ к серверу | то же + поиск по документам и коду, агенты | шаги 1–4, [подробно](pc/INSTALL-MCP.md) |
 
 **1. Скачать проект**
 
@@ -34,7 +34,7 @@ git clone АДРЕС-РЕПОЗИТОРИЯ C:\Tools\local-ai; cd C:\Tools\local
 py -3 pc/install_opencode.py install --server server.company.local
 ```
 
-Поставить сам сервер — [guides/INSTALL-SERVER.md](guides/INSTALL-SERVER.md).
+Поставить сам сервер — [server/INSTALL.md](server/INSTALL.md).
 
 ## Как это устроено
 

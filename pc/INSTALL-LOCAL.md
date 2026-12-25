@@ -133,7 +133,7 @@ py -3 pc\jira\jira_comment_mcp.py --my
 разбирается без документов и кода.
 
 Запись в Jira всегда идёт через черновик и ваше «да». На запрос OpenCode отвечайте **Allow once**.
-Все возможности — [pc/jira/README.md](../pc/jira/README.md).
+Все возможности — [pc/jira/README.md](jira/README.md).
 
 ## Инструменты без чата
 

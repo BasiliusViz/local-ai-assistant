@@ -1,7 +1,7 @@
 # Поставить сервер (Linux)
 
-Делает один человек на команду. Пользователям — [INSTALL-LOCAL.md](INSTALL-LOCAL.md) и
-[INSTALL-MCP.md](INSTALL-MCP.md).
+Делает один человек на команду. Пользователям — [INSTALL-LOCAL.md](../pc/INSTALL-LOCAL.md) и
+[INSTALL-MCP.md](../pc/INSTALL-MCP.md).
 
 **Узнать заранее:** адреса, имена и ключи модели и эмбеддера в vLLM; доступы только на чтение к
 Confluence, Jira, Git, DefectDojo — тем, что нужны.
@@ -68,10 +68,10 @@ docker compose exec kb python -m kb.doc_index /docs/regulations --source regulat
 
 | Источник | Инструкция |
 |---|---|
-| Confluence | [server/export/confluence/README.md](../server/export/confluence/README.md) |
-| Jira | [server/export/jira/README.md](../server/export/jira/README.md) |
-| Код из Git | [server/export/repos/README.md](../server/export/repos/README.md) |
-| DefectDojo | [server/export/README.md](../server/export/README.md) |
+| Confluence | [server/export/confluence/README.md](export/confluence/README.md) |
+| Jira | [server/export/jira/README.md](export/jira/README.md) |
+| Код из Git | [server/export/repos/README.md](export/repos/README.md) |
+| DefectDojo | [server/export/README.md](export/README.md) |
 
 ## 5. Проверить всё
 
@@ -105,10 +105,10 @@ sudo ./server/schedule/install-timers.sh
 | 6333, 6334 | никому: это сама база |
 
 Обычные правила `ufw` на порты Docker могут не действовать; как закрыть правильно —
-[SECURITY.md](SECURITY.md#чего-пока-нет). Дальше дать коллегам адрес сервера и
-[INSTALL-MCP.md](INSTALL-MCP.md).
+[SECURITY.md](../guides/SECURITY.md#чего-пока-нет). Дальше дать коллегам адрес сервера и
+[INSTALL-MCP.md](../pc/INSTALL-MCP.md).
 
 ## Если не получилось
 
 Контейнер не запустился — `docker compose logs --tail 50 kb`. Остальное —
-[server/README.md](../server/README.md#если-сломалось).
+[server/README.md](README.md#если-сломалось).
