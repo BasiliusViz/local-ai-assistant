@@ -21,5 +21,7 @@ def test_copy_sources_are_allowed(context, dockerfile):
     for source in sources:
         assert (base / source).exists(), f"нет {source}"
         assert any(source == a or source.startswith(a + "/") for a in allowed), f"{source} нет в .dockerignore"
+        if not (ROOT / ".git").exists():      # проект отдан архивом, истории git нет
+            continue
         tracked = subprocess.run(["git", "ls-files", source], cwd=base, capture_output=True, text=True).stdout
         assert tracked.strip(), f"{source} не в git: на сервере его не будет"
