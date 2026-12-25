@@ -6,7 +6,7 @@
 |---|---|
 | OpenCode, версия 2.x | ССЫЛКА-НА-OPENCODE |
 | Проект | ССЫЛКА-НА-GITFLIC |
-| Адреса, имя и ключ модели | ССЫЛКА-НА-VAULT |
+| Адреса и ключ модели | ССЫЛКА-НА-VAULT |
 | Токен Jira | свой: Jira → профиль → Personal Access Tokens → Create token |
 
 ## Что где будет лежать
@@ -50,12 +50,18 @@ OpenCode и Python 3.
 
 ## 4. Прописать модель и адреса
 
-Файл: `C:\Users\ВАШ-ЛОГИН\.config\opencode\opencode.jsonc`. Создать его, вставить текст ниже и заменить:
+Файл: `C:\Users\ВАШ-ЛОГИН\.config\opencode\opencode.jsonc`. Создать его, вставить текст ниже и заменить всё, что
+начинается с `ИЗ-VAULT-`, значениями из Vault (ССЫЛКА-НА-VAULT):
 
-| Что заменить | На что |
+| Что заменить | Что взять из Vault |
 |---|---|
-| `URL-МОДЕЛИ`, `ИМЯ-МОДЕЛИ`, `КЛЮЧ-МОДЕЛИ` | из Vault |
-| `URL-MCP-KB`, `URL-MCP-CODE-GRAPH`, `URL-MCP-CB-GRAPH` | из Vault |
+| `ИЗ-VAULT-URL-МОДЕЛИ` | адрес модели, в конце `/v1` |
+| `ИЗ-VAULT-КЛЮЧ-МОДЕЛИ`, в двух местах | ключ модели |
+| `ИЗ-VAULT-URL-MCP-KB` | адрес поиска по документам и коду, порт 8010 |
+| `ИЗ-VAULT-URL-MCP-CODE-GRAPH` | адрес графа кода, порт 8011 |
+| `ИЗ-VAULT-URL-MCP-CB-GRAPH` | адрес графа релиза, порт 8013 |
+
+Имя модели `qwen4:35b` уже вписано, менять не нужно.
 
 В Блокноте удобнее через Ctrl+H → «Заменить все».
 
@@ -69,21 +75,21 @@ OpenCode и Python 3.
       "npm": "@ai-sdk/openai-compatible",
       "name": "LOCAL-AI",
       "options": {
-        "baseURL": "URL-МОДЕЛИ",
-        "apiKey": "КЛЮЧ-МОДЕЛИ",
-        "headers": { "x-api-key": "КЛЮЧ-МОДЕЛИ" }
+        "baseURL": "ИЗ-VAULT-URL-МОДЕЛИ",
+        "apiKey": "ИЗ-VAULT-КЛЮЧ-МОДЕЛИ",
+        "headers": { "x-api-key": "ИЗ-VAULT-КЛЮЧ-МОДЕЛИ" }
       },
       "models": {
-        "ИМЯ-МОДЕЛИ": {
-          "name": "Основная модель (vLLM)",
+        "qwen4:35b": {
+          "name": "qwen4:35b",
           "tool_call": true,
           "limit": { "context": 32768, "output": 4096 }
         }
       }
     }
   },
-  "model": "localai/ИМЯ-МОДЕЛИ",
-  "small_model": "localai/ИМЯ-МОДЕЛИ",
+  "model": "localai/qwen4:35b",
+  "small_model": "localai/qwen4:35b",
   "enabled_providers": ["localai"],
   "permission": {
     "edit": "ask",
@@ -102,7 +108,7 @@ OpenCode и Python 3.
   "mcp": {
     "kb": {
       "type": "remote",
-      "url": "URL-MCP-KB",
+      "url": "ИЗ-VAULT-URL-MCP-KB",
       "oauth": false,
       "enabled": true,
       "timeout": 120000,
@@ -110,7 +116,7 @@ OpenCode и Python 3.
     },
     "code-graph": {
       "type": "remote",
-      "url": "URL-MCP-CODE-GRAPH",
+      "url": "ИЗ-VAULT-URL-MCP-CODE-GRAPH",
       "oauth": false,
       "enabled": true,
       "timeout": 120000,
@@ -118,7 +124,7 @@ OpenCode и Python 3.
     },
     "cb-graph": {
       "type": "remote",
-      "url": "URL-MCP-CB-GRAPH",
+      "url": "ИЗ-VAULT-URL-MCP-CB-GRAPH",
       "oauth": false,
       "enabled": true,
       "timeout": 120000,
@@ -135,12 +141,12 @@ OpenCode и Python 3.
 }
 ```
 
-**Только AppSec** — вставить ещё этот блок перед строкой `"jira": {`, адрес `URL-MCP-DOJO` из Vault:
+**Только AppSec** — вставить ещё этот блок перед строкой `"jira": {`, `ИЗ-VAULT-URL-MCP-DOJO` тоже взять из Vault, порт 8012:
 
 ```json
     "dojo": {
       "type": "remote",
-      "url": "URL-MCP-DOJO",
+      "url": "ИЗ-VAULT-URL-MCP-DOJO",
       "oauth": false,
       "enabled": true,
       "timeout": 120000,
@@ -164,14 +170,14 @@ OpenCode спрашивать перед записью в Jira.
 JIRA_URL=АДРЕС-JIRA
 JIRA_TOKEN=
 JIRA_WRITE_PROJECTS=КЛЮЧИ-ПРОЕКТОВ
-KB_URL=URL-MCP-KB
+KB_URL=ИЗ-VAULT-URL-MCP-KB
 ```
 
 | Строка | Что вписать |
 |---|---|
 | `JIRA_TOKEN` | после знака `=` свой токен Jira |
 | `JIRA_WRITE_PROJECTS` | проекты, куда можно писать: `DEMO,TEST` |
-| `KB_URL` | `URL-MCP-KB` из Vault. Нет доступа к серверу — строку удалить |
+| `KB_URL` | вместо `ИЗ-VAULT-URL-MCP-KB` — тот же адрес, что в шаге 4. Нет доступа к серверу — строку удалить |
 
 Имя файла — ровно `jira.env`, не `jira.env.txt`. Чтобы видеть это, в Проводнике включить «Вид» →
 «Расширения имён файлов». Файл никому не отправлять: в нём ваш токен.
@@ -185,7 +191,7 @@ KB_URL=URL-MCP-KB
 
 | Что видно | Что сделать |
 |---|---|
-| Модель не отвечает | в `URL-МОДЕЛИ` в конце должно быть `/v1`; проверить имя и ключ модели |
+| Модель не отвечает | в `ИЗ-VAULT-URL-МОДЕЛИ` в конце должно быть `/v1`; проверить имя и ключ модели |
 | Не видит Jira | проверить Python; файл называется `jira.env` и лежит в `C:\Tools\local-ai\pc\jira`; путь в блоке `jira` верный, косые черты прямые |
 | `401` от Jira | токен неверный или истёк |
 | `403` от Jira | нет прав на проект |

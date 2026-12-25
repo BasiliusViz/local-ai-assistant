@@ -83,7 +83,7 @@ EXAMPLES = {"oauth2", "токен", "token", "personal-access-token", "test-toke
             "токен как есть, со всеми спецсимволами"}
 LINK = re.compile(r"\]\((?!https?://|#|mailto:)([^)\s#]+)(?:#[^)]*)?\)")
 # заглушки в инструкции: человек заменяет их своими значениями
-ALLOWED |= {("pc/INSTALL-FULL.md", v) for v in ("КЛЮЧ-МОДЕЛИ",)}
+ALLOWED |= {("pc/INSTALL-FULL.md", v) for v in ("ИЗ-VAULT-КЛЮЧ-МОДЕЛИ",)}
 
 
 def tracked(root: Path) -> list[str]:
