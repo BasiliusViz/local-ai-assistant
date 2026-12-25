@@ -341,7 +341,7 @@ def main() -> int:
     ap.add_argument(
         "--only",
         help="брать только файлы с этим именем (README.md — описания кода от "
-        "code/summarize.py, без его служебных _prep/*.txt и hints.txt)",
+        "server/graph/summarize.py, без его служебных _prep/*.txt и hints.txt)",
     )
     ap.add_argument(
         "--state-dir",

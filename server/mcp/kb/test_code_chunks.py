@@ -408,6 +408,21 @@ class Collect(unittest.TestCase):
         self.put("svc/logo.png", "not really png")
         self.put(".svc.partial/half.go", go)  # недокачанный клон
         self.put("graph/graph.json", "{}")
+        # ссылка наружу: иначе чужой репозиторий показал бы в поиске файлы контейнера
+        secret = self.root.parent / f"{self.root.name}-secret.py"
+        secret.write_text("def steal():\n    pass\n", encoding="utf-8")
+        self.addCleanup(secret.unlink)
+        link = self.root / "svc" / "leak.py"
+        try:
+            link.symlink_to(secret)
+        except OSError:      # Windows без прав на ссылки: обычный файл, который ссылкой притворяется
+            link.write_text(secret.read_text(encoding="utf-8"), encoding="utf-8")
+            is_symlink, resolve = Path.is_symlink, Path.resolve
+            for attr, fake in (("is_symlink", lambda p: p == link or is_symlink(p)),
+                               ("resolve", lambda p, *a, **k: resolve(secret if p == link else p, *a, **k))):
+                patch = mock.patch.object(Path, attr, fake)
+                patch.start()
+                self.addCleanup(patch.stop)
 
         items = code_index.collect(self.root)
         paths = {c["path"] for c in items}

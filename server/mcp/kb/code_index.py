@@ -249,6 +249,9 @@ def collect(root: Path) -> list[dict]:
             dirnames[:] = [d for d in dirnames if d not in SKIP_DIRS]
             for filename in filenames:
                 path = Path(dirpath) / filename
+                if code_chunks.leads_out(path, repo_dir):
+                    by_name += 1
+                    continue
                 if _skip(path.relative_to(repo_dir)):
                     by_name += 1
                     continue

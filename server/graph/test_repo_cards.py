@@ -20,6 +20,7 @@ sys.path.insert(0, str(Path(__file__).parent))
 import graph_server as gs  # noqa: E402
 import graph_store as st  # noqa: E402
 import repo_cards as rc  # noqa: E402
+import summary_survey as survey  # noqa: E402
 
 FILES = {
     "vault-manager/README.md": (
@@ -139,6 +140,7 @@ class Links(unittest.TestCase):
         self.link("README.md", self.secret)
         self.assertIsNone(rc.find_readme(self.root))
         self.assertNotIn("README.md", [p.name for p in rc.walk(self.root)])
+        self.assertNotIn("README.md", survey.disk_files(self.root))       # этим путём файлы идут в модель
         self.assertNotIn("пароль", json.dumps(rc.scan_repo(self.root), ensure_ascii=False, default=str))
 
     def test_git_config(self):

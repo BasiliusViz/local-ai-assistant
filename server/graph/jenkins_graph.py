@@ -52,6 +52,20 @@ def is_step(path: Path) -> bool:
     return path.suffix == ".groovy" and path.parent.name == "vars"
 
 
+def leads_out(path: Path, root: Path) -> bool:
+    """Символическая ссылка на файл вне клона или в его .git.
+
+    Содержимое клона — чужое: ссылка на /etc/passwd или на .git/config (там бывает
+    токен) увела бы текст этого файла в граф, карточку или описание, которые видят все."""
+    if not path.is_symlink():
+        return False
+    try:
+        inside = path.resolve().relative_to(root.resolve())
+    except (OSError, RuntimeError, ValueError):     # наружу, в никуда или по кругу
+        return True
+    return ".git" in inside.parts
+
+
 def scan(repos_dir: Path) -> tuple[list[tuple[str, Path]], list[tuple[str, Path]], list[tuple[str, Path]]]:
     """(шаги, пайплайны, прочий groovy) как пары (репозиторий, путь)."""
     steps, pipelines, other = [], [], []
@@ -62,6 +76,8 @@ def scan(repos_dir: Path) -> tuple[list[tuple[str, Path]], list[tuple[str, Path]
             dirnames[:] = [d for d in dirnames if d not in SKIP_DIRS and not d.startswith(".")]
             for filename in filenames:
                 path = Path(dirpath) / filename
+                if leads_out(path, repo_dir):
+                    continue
                 if is_step(path):
                     steps.append((repo_dir.name, path))
                 elif is_pipeline(path):

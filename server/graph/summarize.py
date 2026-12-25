@@ -51,6 +51,7 @@ from summary_survey import (CHARS_PER_TOKEN, HEAD_CHARS, disk_files, nodes_from_
 MAX_FAILS = 5               # столько отказов модели подряд — она лежит, прогон останавливается
 PROMPT_VERSION = "1"        # правка промптов или выжимок -> увеличить, иначе возьмутся старые пересказы
 OUT_DIR = ".summaries"
+TRUST_KEY = "_trust_old"     # в state.json рядом с репозиториями: верить ли записям прежнего вида
 SKEL_LINES = 200            # строк скелета на файл, не больше
 DOC_LINES = 2               # строк докстринга/комментария под сигнатурой
 HEAD_COMMENT_LINES = 8      # строк комментария в шапке файла
@@ -332,38 +333,70 @@ def old_hashes(prompt: str, model_name: str) -> set[str]:
     return {digest(PROMPT_VERSION, n, prompt) for n in names if n}
 
 
+def make_folder_prompt(repo: str, prep: dict, unit: str, ready: dict, hint: str | None, max_ktok: float) -> str:
+    """Вход вызова на папку: её файлы и готовые пересказы подпапок."""
+    children = {c: ready[c]["summary"] for c, p in prep["parents"].items() if p == unit and c in ready}
+    return FOLDER_PROMPT.format(repo=repo, folder=unit or "/ (корень)", hint=hint_line(hint),
+                                body=folder_body(prep, unit, children, max_ktok))
+
+
+def old_model_unknown(state: dict, preps, name: str, hints: dict, max_ktok: float) -> bool:
+    """Есть записи прежнего вида, и ни в одном репозитории отметка не сошлась с известными именами моделей.
+
+    Тогда отличить изменённое нечем, и готовое берётся как есть: иначе всё переписывалось бы часами.
+    Смотрим все репозитории сразу: в одном могли измениться все папки. preps — пары (имя, prep)."""
+    old = False
+    for repo, prep in preps:
+        folders = state[repo]["folders"]
+        for unit, f in folders.items():
+            if "model" in f or unit not in prep["parents"]:
+                continue
+            old = True
+            prompt = make_folder_prompt(repo, prep, unit, folders, hints.get(repo), max_ktok)
+            if f.get("hash") in old_hashes(prompt, name):
+                return False
+    return old
+
+
 def run_repo(repo: str, repo_dir: Path, prep: dict, state: dict, model: Model | None,
-             hint: str | None, max_ktok: float, save, log=print, rewrite: bool = False) -> dict:
+             hint: str | None, max_ktok: float, save, log=print, rewrite: bool = False,
+             name: str = "", trust_old: bool = False) -> dict:
     """Пересказы папок снизу вверх и README. model=None — только посчитать, что пойдёт в модель.
 
     Готовое берётся, пока не изменился вход, какая бы модель его ни написала.
-    rewrite — переписать то, что написала другая модель; прерванный прогон продолжается."""
+    rewrite — переписать то, что написала другая модель; прерванный прогон продолжается.
+    name — имя модели, когда её самой нет (prepare). trust_old — см. old_model_unknown."""
     st = state.setdefault(repo, {"folders": {}})
     done: dict[str, dict] = {}
     calls = reused = failed = 0
     secs: list[float] = []
-    mname = model.model if model else ""
+    mname = model.model if model else name
 
     def folder_prompt(unit: str, ready: dict) -> str:
-        children = {c: ready[c]["summary"] for c, p in prep["parents"].items() if p == unit and c in ready}
-        return FOLDER_PROMPT.format(repo=repo, folder=unit or "/ (корень)", hint=hint_line(hint),
-                                    body=folder_body(prep, unit, children, max_ktok))
+        return make_folder_prompt(repo, prep, unit, ready, hint, max_ktok)
 
-    # Записи прежнего вида, без поля model. Не совпала ни одна — значит, имя прежней модели
-    # неизвестно, и отличить изменённое нечем: берём всё как есть, а не переписываем часами.
-    # Решаем один раз: после прерванного прогона остались бы одни изменённые
-    old_style = {u: f for u, f in st["folders"].items() if "model" not in f and u in prep["parents"]}
-    if old_style and "trust_old" not in st:
-        st["trust_old"] = not any(f.get("hash") in old_hashes(folder_prompt(u, st["folders"]), mname)
-                                  for u, f in old_style.items())
-        if st["trust_old"]:
-            log("    прежняя модель неизвестна — готовые описания оставлены как есть")
+    def distrust(unit: str | None) -> None:
+        """Папка изменилась: принятым на веру описаниям выше неё и README верить нельзя."""
+        while unit is not None:
+            f = st["folders"].get(unit)
+            if f and "model" not in f:
+                f["hash"] = ""
+            unit = prep["parents"].get(unit)
+        if "readme_model" not in st and "readme_hash" in st:
+            st["readme_hash"] = ""
+
+    for gone in set(st["folders"]) - set(prep["parents"]):     # папки, которых больше нет
+        del st["folders"][gone]
+        up = parent_of(gone)
+        while up not in prep["parents"]:
+            up = parent_of(up)
+        distrust(up)
 
     def is_ready(old_hash: str | None, by: str | None, prompt: str) -> bool:
         if not old_hash or (rewrite and by != mname):
             return False
         if by is None:
-            return st.get("trust_old", False) or old_hash in old_hashes(prompt, mname)
+            return trust_old or old_hash in old_hashes(prompt, mname)
         return old_hash == digest(PROMPT_VERSION, prompt)
 
     def ask(prompt: str, as_json: bool) -> str:
@@ -389,6 +422,7 @@ def run_repo(repo: str, repo_dir: Path, prep: dict, state: dict, model: Model | 
             reused += 1
             continue
         calls += 1
+        distrust(prep["parents"][unit])
         if model is None:
             done[unit] = {"hash": h, "summary": f"(пересказ {unit or '/'})", "tags": []}
             log(f"    {unit or '/':<50} вход ~{ktok(prompt):.1f} ктк")
@@ -403,8 +437,6 @@ def run_repo(repo: str, repo_dir: Path, prep: dict, state: dict, model: Model | 
         log(f"    {unit or '/':<50} вход ~{ktok(prompt):.1f} ктк, {secs[-1]:.0f} с")
         save()
 
-    for gone in set(st["folders"]) - set(prep["parents"]):     # папки, которых больше нет
-        del st["folders"][gone]
     body = readme_body(prep, repo_dir, {u: d["summary"] for u, d in done.items()})
     prompt = README_PROMPT.format(repo=repo, hint=hint_line(hint), body=body)
     h = digest(PROMPT_VERSION, prompt)
@@ -527,6 +559,18 @@ def main(argv: list[str] | None = None) -> int:
         ap.exit(1, f"Модель не отвечает: {e}\n")
     if model:
         print(f"Модель {model.model} на {model.url}")
+    name = model.model if model else os.environ.get("VLLM_MODEL", "").strip()
+    # Решается один раз и хранится: после прерванного прогона остались бы одни изменённые
+    trust = state.pop(TRUST_KEY, None)
+    if trust is None:
+        old = [r for r, st in state.items() if (root / r).is_dir()
+               and any("model" not in f for f in st["folders"].values())]
+        preps = ((r, prepare_repo(root / r, r, graphs.get(r), a.threshold, a.small)) for r in old)
+        trust = old_model_unknown(state, preps, name, hints, a.max_ktok)
+        if trust:
+            print("[!] Прежняя модель неизвестна: готовые описания оставлены как есть. Описать заново один "
+                  "репозиторий: run --rewrite --repo <имя>. Репозитории: " + ", ".join(old), flush=True)
+    state = {TRUST_KEY: trust, **state}
     total = {"calls": 0, "reused": 0, "secs": []}
     code = 0
     for i, repo in enumerate(jenkins_first(repos, root), 1):
@@ -538,7 +582,7 @@ def main(argv: list[str] | None = None) -> int:
             if a.cmd == "prepare":
                 dump_prep(out / "_prep" / repo, root / repo, prep, a.max_ktok)
             r = run_repo(repo, root / repo, prep, state, model, hints.get(repo), a.max_ktok, save,
-                         log=lambda *x: print(*x, flush=True), rewrite=a.rewrite)
+                         log=lambda *x: print(*x, flush=True), rewrite=a.rewrite, name=name, trust_old=trust)
             if model:
                 write_md(out, repo, state[repo], prep)
         except ModelDown as e:

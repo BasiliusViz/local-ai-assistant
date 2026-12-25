@@ -130,6 +130,8 @@ def survey(root: Path, top: int) -> None:
             dirnames[:] = [d for d in dirnames if d != ".git"]
             for filename in filenames:
                 path = Path(dirpath) / filename
+                if code_chunks.leads_out(path, repo_dir):      # индексатор их тоже не берёт
+                    continue
                 rel = path.relative_to(repo_dir)
                 reason, size = classify(path, rel)
                 ext = ext_of(path)

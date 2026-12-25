@@ -152,13 +152,69 @@ class TestSummarize(unittest.TestCase):
             self.assertTrue(0 < changed < len(state["svc"]["folders"]) + 1)
             self.assertEqual(self.run_with(r, state, "новая"), 0)
 
+    def unknown(self, r, state):
+        prep = S.prepare_repo(r, "svc", None, 0.001, 8000)
+        return S.old_model_unknown(state, [("svc", prep)], "новая", {}, 24)
+
     def test_old_state_unknown_model(self):
         with tempfile.TemporaryDirectory() as t, unittest.mock.patch.dict(os.environ, {"GEN_MODEL": ""}):
             r = make_repo(Path(t))
             state = self.old_state(r, "никому не известная")
-            self.assertEqual(self.run_with(r, state, "новая"), 0)
+            self.assertTrue(self.unknown(r, state))
+            self.assertEqual(self.run_with(r, state, "новая", trust_old=True), 0)
             (r / "big" / "huge.py").write_text("y = 1\n")        # дальше изменения видны как обычно
-            self.assertGreater(self.run_with(r, state, "новая"), 0)
+            self.assertGreater(self.run_with(r, state, "новая", trust_old=True), 0)
+
+    def test_trusted_parent_follows_new_folder(self):
+        with tempfile.TemporaryDirectory() as t:
+            r = make_repo(Path(t))
+            state = self.old_state(r, "никому не известная")
+            (r / "new").mkdir()
+            (r / "new" / "n.py").write_text("n = 1\n")
+            self.assertEqual(self.run_with(r, state, "новая", trust_old=True), 3)    # new, корень и README
+            self.assertEqual(self.run_with(r, state, "новая", trust_old=True), 0)
+
+    def test_known_model_everything_changed(self):
+        """В одном репозитории изменилось всё, но имя модели видно по другому: старому не верим."""
+        with tempfile.TemporaryDirectory() as t, tempfile.TemporaryDirectory() as t2, \
+                unittest.mock.patch.dict(os.environ, {"GEN_MODEL": "прежняя"}):
+            r, same = make_repo(Path(t)), make_repo(Path(t2))
+            state = self.old_state(r, "прежняя")
+            for f in r.rglob("*"):
+                if f.is_file() and "graphify-out" not in f.parts:
+                    f.write_text("z = 9\n")
+            both = {"svc": state["svc"], "same": self.old_state(same, "прежняя")["svc"]}
+            preps = [("svc", S.prepare_repo(r, "svc", None, 0.001, 8000))]
+            self.assertTrue(S.old_model_unknown(both, preps, "новая", {}, 24))
+            both = {"svc": both["same"]}
+            preps = [("svc", S.prepare_repo(same, "svc", None, 0.001, 8000))]
+            self.assertFalse(S.old_model_unknown(both, preps, "новая", {}, 24))
+            self.assertGreater(self.run_with(r, state, "новая"), 3)
+
+    def test_main_run_keeps_old_and_decides_once(self):
+        with tempfile.TemporaryDirectory() as t:
+            r = make_repo(Path(t))
+            args = [t, "--env", str(Path(t) / "none")]
+            prep = S.prepare_repo(r, "svc", None, 0, 8000)
+            state = {}
+            m = FakeModel()
+            S.run_repo("svc", r, prep, state, m, None, 24, lambda: None, log=lambda *_: 0)
+            for f in state["svc"]["folders"].values():
+                del f["model"]
+                f["hash"] = "неизвестно"
+            out = Path(t) / ".summaries"
+            out.mkdir()
+            (out / "state.json").write_text(json.dumps(state), encoding="utf-8")
+            fake = FakeModel()
+            fake.url = "x"
+            with unittest.mock.patch.object(S, "Model", lambda timeout: fake), \
+                    unittest.mock.patch.object(S, "find_graphs", lambda root: {}):
+                self.assertEqual(S.main(["run", *args]), 0)
+                self.assertEqual(fake.prompts, [])
+                saved = json.loads((out / "state.json").read_text(encoding="utf-8"))
+                self.assertTrue(saved[S.TRUST_KEY])
+                self.assertEqual(S.main(["run", *args]), 0)
+            self.assertEqual(fake.prompts, [])
 
     def test_model_errors(self):
         class Broken(FakeModel):

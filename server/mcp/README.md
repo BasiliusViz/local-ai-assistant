@@ -102,7 +102,7 @@ Confluence -> sync.py -> файл .md -> doc_index.py -> куски -> эмбе�
 
 ## Как добавить свой инструмент
 
-Инструмент — обычная функция. Например, «сколько документов в базе» — в `kb/server.py`:
+Инструмент — обычная функция. Например, «какие источники есть в базе» — в `kb/server.py`:
 
 ```python
 @mcp.tool(annotations=ToolAnnotations(readOnlyHint=True, openWorldHint=False))
@@ -127,8 +127,9 @@ def kb_sources() -> dict:
 3. Ошибку возвращайте текстом в `error`, а не исключением.
 4. Пересоберите: `docker compose up -d --build kb dojo`, проверьте:
    `python3 server/checks/check_mcp.py`.
-5. **Разрешите инструмент агенту**: в `pc/agents/docs.md` строка `- action: kb_kb_sources` с
-   `effect: allow` (сначала имя сервера, потом инструмента). Всё неразрешённое агенту запрещено.
+5. **Разрешите инструмент агенту**: в `pc/agents/docs.md` три строки по образцу соседних:
+   `- action: kb_kb_sources` (имя сервера, потом инструмента), `resource: "*"`, `effect: allow`. Затем каждый
+   пользователь повторяет `py -3 pc/install_opencode.py install --server ...`. Неразрешённое агенту запрещено.
 6. Новая переменная окружения — ещё и в `docker-compose.yml`, иначе в контейнере её не будет.
 7. Напишите тест рядом, `kb/test_*.py`.
 

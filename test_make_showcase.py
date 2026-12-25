@@ -60,6 +60,14 @@ def test_clean_build(repo, tmp_path):
     ('token = "' + 'correcthorsebattery"', "похоже на ключ"),
     ('token = "' + 'ab${x}Zq81"', "похоже на ключ"),
     ("https://u:" + "a{b}c@git.company.local", "доступ в адресе"),
+    (f"https://{RANDOM}:token@git.company.local", "доступ в адресе"),
+    ("DB_PASSWORD=${DB_PASSWORD:-" + "Qw!7#z}", "похоже на ключ"),
+    ("DB_PASSWORD=${A-${B-" + "Qw!7#z}}", "похоже на ключ"),
+    ("run --password=" + "Qw!7zX#92kLm -v", "похоже на ключ"),
+    (f"SECRET_KEY={RANDOM}", "похоже на ключ"),
+    ("jira.realbank.ru:8443", "незнакомый адрес"),
+    ("host: 'kb01.realbank.local'", "незнакомый адрес"),
+    ("ivan.petrov@realbank.ru", "незнакомый адрес"),
     ("сервер 10.20.30.40", "внутренний адрес"),
     ("Наш сервер — 10.20.30.40.", "внутренний адрес"),
     ("http://10.20.30.40:8010/mcp", "внутренний адрес"),
@@ -104,7 +112,8 @@ def test_examples_are_fine(line):
 def test_configured_folder_is_kept(repo, tmp_path):
     out = tmp_path / "out"
     assert M.main([], root=repo, out=out) == 0
-    (out / "local-ai" / ".env").write_text("A=1\n", encoding="utf-8")
+    assert M.main([], root=repo, out=out) == 0         # своё пересобирается
+    (out / "local-ai" / "base.db").write_text("A=1\n", encoding="utf-8")
     with pytest.raises(SystemExit):
         M.main([], root=repo, out=out)
-    assert (out / "local-ai" / ".env").exists()
+    assert (out / "local-ai" / "base.db").exists()

@@ -38,6 +38,8 @@ import tomllib
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
+from jenkins_graph import leads_out
+
 # Каталоги, которые не считаем: то же, что .graphifyignore в sync.sh
 SKIP_DIRS = {
     ".git", ".github", ".idea", ".vscode", "vendor", "third_party", "node_modules", "graphify-out",
@@ -82,20 +84,6 @@ NOTE_MARK = "generated: repo_cards.py"   # метка своих заметок 
 
 
 # --- обход файлов ---------------------------------------------------------
-
-def leads_out(path: Path, root: Path) -> bool:
-    """Символическая ссылка на файл вне клона или в его .git.
-
-    Содержимое клона — чужое: ссылка на /etc/passwd или на .git/config (там бывает
-    токен) увела бы текст этого файла в карточку, которую видят все."""
-    if not path.is_symlink():
-        return False
-    try:
-        inside = path.resolve().relative_to(root.resolve())
-    except (OSError, RuntimeError, ValueError):     # наружу, в никуда или по кругу
-        return True
-    return ".git" in inside.parts
-
 
 def walk(root: Path):
     """Файлы репозитория без vendor, тестов, служебных каталогов и ссылок наружу.

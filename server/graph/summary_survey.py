@@ -29,6 +29,7 @@ import sys
 from pathlib import Path, PurePosixPath
 
 from graph_store import find_graphs, read_graph
+from jenkins_graph import leads_out
 
 CHARS_PER_TOKEN = 3.5      # грубо, смесь кода и английского
 LINE_OVERHEAD = 12         # отступ, тип узла, номер строки в строке скелета
@@ -95,6 +96,8 @@ def disk_files(repo_dir: Path) -> dict[str, int]:
             if any(low.endswith(e) for e in SKIP_EXT):
                 continue
             full = Path(dirpath) / name
+            if leads_out(full, repo_dir):
+                continue
             try:
                 size = full.stat().st_size
                 if size == 0 or size > MAX_FILE:
