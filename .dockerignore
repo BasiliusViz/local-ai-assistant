@@ -8,7 +8,7 @@
 !server/mcp/kb
 !server/export/confluence
 !server/export/jira
-!tools
+!pc/tools
 
 # Секреты, выгрузки и состояние не должны попасть в образ: с чужим
 # .sync_state.json выгрузка решит, что всё уже выгружено, и не напишет ни строчки

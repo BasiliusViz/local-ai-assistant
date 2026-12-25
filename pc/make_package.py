@@ -1,8 +1,8 @@
 """Папка и архив для коллег: только то, что нужно для работы Jira в OpenCode.
 
-    py -3 opencode\\make_package.py
+    py -3 pc\\make_package.py
 
-Результат: opencode/dist/jira-opencode/ и opencode/dist/jira-opencode.zip (в .gitignore).
+Результат: pc/dist/jira-opencode/ и pc/dist/jira-opencode.zip (в .gitignore).
 Файлы берутся по списку, поэтому jira.env с токеном, отчёты и тесты попасть туда не могут.
 """
 

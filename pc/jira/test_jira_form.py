@@ -1,5 +1,5 @@
 """Тесты анкеты задачи кнопками (jira_issue_fields) на фейковой Jira:
-python -m pytest opencode/jira -q -p no:anyio"""
+python -m pytest pc/jira -q -p no:anyio"""
 
 import json
 import sys

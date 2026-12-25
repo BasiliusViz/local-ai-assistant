@@ -14,7 +14,7 @@
 Запуск (PowerShell):
     $env:JIRA_URL="https://jira.company.local"
     $env:JIRA_TOKEN="<личный токен>"
-    python opencode/jira/jira_probe.py PROJ [слово_из_названия_эпика]
+    python pc/jira/jira_probe.py PROJ [слово_из_названия_эпика]
 
 Переменные:
     JIRA_URL, JIRA_TOKEN       адрес и Personal Access Token

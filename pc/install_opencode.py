@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Агенты и поиск LOCAL-AI в OpenCode 2.x на машине пользователя.
 
-    py -3 server/install_opencode.py check   --server АДРЕС   только проверка
-    py -3 server/install_opencode.py install --server АДРЕС   поставить или обновить
-    py -3 server/install_opencode.py remove                   убрать своё
+    py -3 pc/install_opencode.py check   --server АДРЕС   только проверка
+    py -3 pc/install_opencode.py install --server АДРЕС   поставить или обновить
+    py -3 pc/install_opencode.py remove                   убрать своё
 
 --dojo — ещё и агент по уязвимостям, только для AppSec.
 Перед любой правкой делает копию. Ваши строки в opencode.jsonc не меняет: своё
@@ -25,7 +25,8 @@ import time
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE / "eval"))
+# Клиент MCP общий с проверками сервера, поэтому папка server/ нужна рядом
+sys.path.insert(0, str(HERE.parent / "server" / "eval"))
 from mcp_client import McpClient, McpError  # noqa: E402
 
 START = "// >>> LOCAL-AI (ставит install_opencode.py, руками не править)"

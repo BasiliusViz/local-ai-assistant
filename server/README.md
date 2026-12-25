@@ -38,7 +38,7 @@ OpenCode ──Bearer <токен>──> gate :8020 ─┬─ /kb/mcp          
 ```bash
 python -m pytest server/gate -q -p no:anyio     # нужен Docker, иначе пропустятся
 python -m pytest server/eval -q -p no:anyio
-python -m pytest server/test_install_opencode.py -q -p no:anyio
+python -m pytest pc/test_install_opencode.py -q -p no:anyio
 ```
 
 Тесты `gate` поднимают настоящий nginx и заглушки в своей временной сети, старый стек

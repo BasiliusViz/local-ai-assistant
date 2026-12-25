@@ -200,7 +200,7 @@ git pull
 ```
 
 ```powershell
-py -3 server/install_opencode.py check --server АДРЕС
+py -3 pc/install_opencode.py check --server АДРЕС
 ```
 
 Ждём `[+]` и «Всё готово к установке». «Остановился» — там же написано почему, конфиг не тронут.
@@ -218,7 +218,7 @@ ssh -N -L 8010:127.0.0.1:8010 -L 8011:127.0.0.1:8011 -L 8012:127.0.0.1:8012 -L 8
 Закрыть OpenCode, затем:
 
 ```powershell
-py -3 server/install_opencode.py install --server АДРЕС
+py -3 pc/install_opencode.py install --server АДРЕС
 ```
 
 AppSec добавляет `--dojo`: появится агент по уязвимостям. Копия прежнего — в
@@ -271,7 +271,7 @@ opencode mcp list
 ## 2.6. Убрать
 
 ```powershell
-py -3 server/install_opencode.py remove
+py -3 pc/install_opencode.py remove
 ```
 
 Конфиг возвращается к прежнему виду, чужие агенты и строки не трогает.

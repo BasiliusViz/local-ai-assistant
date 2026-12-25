@@ -1,5 +1,5 @@
 """Тесты «задачи по образцу» (jira_issue_draft с like, пачка) и эпика в подзадачах
-на фейковой Jira: python -m pytest opencode/jira -q -p no:anyio"""
+на фейковой Jira: python -m pytest pc/jira -q -p no:anyio"""
 
 import json
 import sys

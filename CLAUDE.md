@@ -110,9 +110,9 @@ code/        образ code-graph и cb-graph: Graphify + jenkins_graph.py (ш�
 tools/       dojo_release_notes.py — release notes одним файлом, только stdlib, для
              запуска у пользователя без сервера и модели (тест сверяет с kb/release_notes)
 opencode/    РАБОЧАЯ ПАПКА: только OpenCode и Jira без сервера; README, COMMANDS.md,
-             opencode.example.jsonc; make_package.py — папка и zip для коллег в opencode/dist/
-             (не в git), их README и образцы настроек — opencode/package/
-opencode/jira/  ставится у ПОЛЬЗОВАТЕЛЯ, с его токеном (единственная запись в стеке, сервер
+             opencode.example.jsonc; make_package.py — папка и zip для коллег в pc/dist/
+             (не в git), их README и образцы настроек — pc/package/
+pc/jira/  ставится у ПОЛЬЗОВАТЕЛЯ, с его токеном (единственная запись в стеке, сервер
              её не делает; всё через черновик -> «да»): jira_comment_mcp.py — MCP по stdio
              (комментарии), jira_tasks.py (мои задачи, анализ), jira_create.py (создание,
              по образцу, похожие), jira_form.py (анкета полей кнопками: готовые
@@ -191,7 +191,7 @@ Obsidian — только тесты, `guides/PLAN-CB-GRAPH.md`).
 Серверная часть и агенты (субагенты OpenCode): порядок и проверки — `guides/PLAN-SERVER.md`. Новый код — только в `server/`
 (модель через `/v1`), старый `kb/` не правим и не импортируем.
 
-Jira из Continue (`opencode/jira/`, 07.12.2026): на тестовой Jira проверены мои задачи,
+Jira из Continue (`pc/jira/`, 07.12.2026): на тестовой Jira проверены мои задачи,
 комментарии, подзадачи, `JIRA_WRITE_PROJECTS: "*"`, задачи по образцу
 (`jira_issue_like`: модель пропускала необязательный `like` у `jira_issue_draft`;
 свои поля проекта вроде SpToHCoefficient копируются). Не проверены: поправки

@@ -30,7 +30,7 @@ COPY server/mcp/kb/ ./kb/
 COPY server/export/confluence/ ./confluence/
 COPY server/export/jira/ ./jira/
 # Автономный скрипт release notes: тест сверяет его документ с серверным
-COPY tools/ ./tools/
+COPY pc/tools/ ./tools/
 
 # Внутри контейнера localhost - это сам контейнер, а не хост.
 # Соседние сервисы доступны по именам из compose.

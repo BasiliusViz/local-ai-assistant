@@ -1,5 +1,5 @@
 """Анкета и черновик на формах, как в живом CPS09 (отчёт jira_audit.py от 22.12.2026):
-python -m pytest opencode/jira -q -p no:anyio"""
+python -m pytest pc/jira -q -p no:anyio"""
 
 import re
 import sys

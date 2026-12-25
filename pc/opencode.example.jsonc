@@ -65,11 +65,11 @@
 
   "mcp": {
     // Jira с ЛИЧНЫМ токеном, запускается на этой же машине, сервер не нужен.
-    // Адрес и токен — в opencode/jira/jira.env рядом со скриптом, не здесь.
-    // Нужны все файлы opencode/jira/*.py, а не один jira_comment_mcp.py.
+    // Адрес и токен — в pc/jira/jira.env рядом со скриптом, не здесь.
+    // Нужны все файлы pc/jira/*.py, а не один jira_comment_mcp.py.
     "jira": {
       "type": "local",
-      "command": ["py", "-3", "C:/ПУТЬ/LOCAL-AI/opencode/jira/jira_comment_mcp.py"],
+      "command": ["py", "-3", "C:/ПУТЬ/LOCAL-AI/pc/jira/jira_comment_mcp.py"],
       "enabled": true,
       // 3 минуты: пачка в 20–30 задач создаётся по одной
       "timeout": 180000,

@@ -5,13 +5,13 @@
 Сами значения (тексты, эпики, спринты, люди) не печатаются — вывод можно
 переслать, при желании заменив чувствительные названия на XXX.
 
-Настройка один раз: скопировать opencode/jira/jira.env.example в opencode/jira/jira.env
+Настройка один раз: скопировать pc/jira/jira.env.example в pc/jira/jira.env
 (он в .gitignore) и вписать JIRA_URL и JIRA_TOKEN.
 
 Запуск: двойной щелчок по файлу — спросит ключ задачи. Или:
-    py -3 opencode\\jira\\jira_fields.py DEVSEC-123            все поля
-    py -3 opencode\\jira\\jira_fields.py DEVSEC-123 --filled   только заполненные
-Таблица сохраняется в opencode/jira/jira_fields_<КЛЮЧ>.txt (тоже в .gitignore).
+    py -3 pc\\jira\\jira_fields.py DEVSEC-123            все поля
+    py -3 pc\\jira\\jira_fields.py DEVSEC-123 --filled   только заполненные
+Таблица сохраняется в pc/jira/jira_fields_<КЛЮЧ>.txt (тоже в .gitignore).
 
 Берите типичную задачу, где всё заполнено.
 """

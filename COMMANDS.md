@@ -1,4 +1,4 @@
-> Рабочие команды (OpenCode + Jira) — `opencode/COMMANDS.md`, vLLM — `old/vllm/COMMANDS.md`,
+> Рабочие команды (OpenCode + Jira) — `pc/COMMANDS.md`, vLLM — `old/vllm/COMMANDS.md`,
 > новая серверная часть — `server/COMMANDS.md`.
 > Ниже — сервер и прежние проверки через Continue (сейчас не используется).
 
@@ -83,11 +83,11 @@ docker compose exec kb python -m kb.test_jira_live
 
 # Правка задачи и смена статуса — проверка
 
-07.12.2026. `opencode/jira/jira_edit.py`. Пишет в Jira только после «да», вашим
+07.12.2026. `pc/jira/jira_edit.py`. Пишет в Jira только после «да», вашим
 токеном, только в проекты из `JIRA_WRITE_PROJECTS`. Взять тестовую задачу
 <КЛЮЧ>, которую не жалко (свою, в проекте из `JIRA_WRITE_PROJECTS`).
 
-Шаг 1. `git pull`, скопировать `opencode/jira/*.py` туда, откуда их запускает
+Шаг 1. `git pull`, скопировать `pc/jira/*.py` туда, откуда их запускает
 Continue. В конфиг Continue добавить правило «Правка существующей задачи» из
 `old/continue/continue-rules.yaml`; Tools -> `jira_issue_edit` -> **Ask first**.
 Перезапустить VS Code.
@@ -95,7 +95,7 @@ Continue. В конфиг Continue добавить правило «Правк�
 Шаг 2. Без Continue, в консоли:
 
 ```powershell
-py -3 opencode/jira/jira_comment_mcp.py --edit <КЛЮЧ>
+py -3 pc/jira/jira_comment_mcp.py --edit <КЛЮЧ>
 ```
 
 Ввести `приоритет: High`, `метки: +edit-test`, пустую строку. Ждём черновик
@@ -123,7 +123,7 @@ py -3 opencode/jira/jira_comment_mcp.py --edit <КЛЮЧ>
 
 # Задачи по образцу и эпик в подзадачах — проверка
 
-07.12.2026. `opencode/jira/jira_create.py`, `opencode/jira/jira_bulk.py`. Пишет в Jira только
+07.12.2026. `pc/jira/jira_create.py`, `pc/jira/jira_bulk.py`. Пишет в Jira только
 после «да», вашим токеном. Связь новых задач с образцом не ставится.
 
 Шаг 1. `git pull`. В конфиг Continue добавить правило «Задача по образцу» из
@@ -154,7 +154,7 @@ jira_analyze и говорить «нет прав». На «Создать 2 з
 
 # Похожие задачи перед созданием — проверка
 
-04.12.2026. `opencode/jira/jira_create.py`, `opencode/jira/jira_bulk.py`. Только чтение: перед
+04.12.2026. `pc/jira/jira_create.py`, `pc/jira/jira_bulk.py`. Только чтение: перед
 «Создать?» черновик показывает похожие ОТКРЫТЫЕ задачи. В Jira по-прежнему
 ничего не пишется без «да».
 
@@ -180,7 +180,7 @@ jira_analyze и говорить «нет прав». На «Создать 2 з
 
 # Подзадачи и комментарий во много задач — проверка
 
-04.12.2026. `opencode/jira/jira_bulk.py`. Пишет в Jira только после «да», вашим токеном.
+04.12.2026. `pc/jira/jira_bulk.py`. Пишет в Jira только после «да», вашим токеном.
 Сначала — блок «Создание задач Jira» ниже (настройки те же). Обязательно
 `JIRA_WRITE_PROJECTS` в env (ключи своих проектов), иначе откажет.
 
@@ -201,7 +201,7 @@ jira_analyze и говорить «нет прав». На «Создать 2 з
 
 # Создание задач Jira из Continue — проверка
 
-04.12.2026. `opencode/jira/jira_create.py`: эпики команды, черновик задачи -> «да» ->
+04.12.2026. `pc/jira/jira_create.py`: эпики команды, черновик задачи -> «да» ->
 задача. Пишет в Jira только после «да», вашим токеном.
 
 Шаг 1. Обновить код у себя:
@@ -210,7 +210,7 @@ jira_analyze и говорить «нет прав». На «Создать 2 з
 git pull
 ```
 
-Шаг 2. В `opencode\jira\jira.env` дописать (имя группы — своё, в git не уйдёт):
+Шаг 2. В `pc\jira\jira.env` дописать (имя группы — своё, в git не уйдёт):
 
 ```
 JIRA_CREATE_PROJECT=DEVSEC
@@ -222,7 +222,7 @@ JIRA_TEAM_GROUP=
 Шаг 3. Эпики команды (только чтение):
 
 ```powershell
-py -3 opencode\jira\jira_comment_mcp.py --epics
+py -3 pc\jira\jira_comment_mcp.py --epics
 ```
 
 Ждём список «N. KEY — название (задач команды: …)». Если показались группы —
@@ -231,7 +231,7 @@ py -3 opencode\jira\jira_comment_mcp.py --epics
 Шаг 4. Пробная задача в консоли (без Continue и модели):
 
 ```powershell
-py -3 opencode\jira\jira_comment_mcp.py --create
+py -3 pc\jira\jira_comment_mcp.py --create
 ```
 
 Ввести название и описание, на вопросы отвечать как «эпик: 1, версия: 1,
@@ -249,7 +249,7 @@ py -3 opencode\jira\jira_comment_mcp.py --create
 
 # Поля задачи Jira — перед созданием задач
 
-03.12.2026. `opencode/jira/jira_fields.py`: какие поля есть, без значений. Только чтение.
+03.12.2026. `pc/jira/jira_fields.py`: какие поля есть, без значений. Только чтение.
 
 Шаг 1. Обновить код у себя:
 
@@ -257,18 +257,18 @@ py -3 opencode\jira\jira_comment_mcp.py --create
 git pull
 ```
 
-Шаг 2. Один раз: скопировать `opencode\jira\jira.env.example` в `opencode\jira\jira.env` и
+Шаг 2. Один раз: скопировать `pc\jira\jira.env.example` в `pc\jira\jira.env` и
 вписать в него `JIRA_URL` и `JIRA_TOKEN` (файл в `.gitignore`, в git не уйдёт).
 
-Шаг 3. Двойной щелчок по `opencode\jira\jira_fields.py` -> ввести ключ типичной
+Шаг 3. Двойной щелчок по `pc\jira\jira_fields.py` -> ввести ключ типичной
 задачи, где всё заполнено -> Enter. Или командой:
 
 ```powershell
-py -3 opencode\jira\jira_fields.py <КЛЮЧ> --filled
+py -3 pc\jira\jira_fields.py <КЛЮЧ> --filled
 ```
 
 Ждём таблицу: id, название, тип, обязательное, заполнено. Значений нет.
-Она же сохраняется в `opencode\jira\jira_fields_<КЛЮЧ>.txt`.
+Она же сохраняется в `pc\jira\jira_fields_<КЛЮЧ>.txt`.
 
 Шаг 4. Повторить на задаче другого типа (баг, история), если они есть.
 
@@ -279,7 +279,7 @@ py -3 opencode\jira\jira_fields.py <КЛЮЧ> --filled
 
 # Мои задачи и анализ задачи Jira — у себя на машине
 
-27.11.2026. `jira_my_issues` и `jira_analyze` в том же `opencode/jira/jira_comment_mcp.py`.
+27.11.2026. `jira_my_issues` и `jira_analyze` в том же `pc/jira/jira_comment_mcp.py`.
 Сервер не трогаем. PowerShell, токен — как для комментариев.
 
 Шаг 1. Как `kb` отвечает по HTTP (ждём JSON, не поток SSE; `GET` висит — только POST):
@@ -294,7 +294,7 @@ curl.exe -s -i -X POST http://<сервер>:8010/mcp -H "Content-Type: applicat
 Шаг 2. Мои задачи (только чтение):
 
 ```powershell
-$env:JIRA_URL="https://jira.company.local"; $env:JIRA_TOKEN="<токен>"; py -3 opencode\jira\jira_comment_mcp.py --my
+$env:JIRA_URL="https://jira.company.local"; $env:JIRA_TOKEN="<токен>"; py -3 pc\jira\jira_comment_mcp.py --my
 ```
 
 Ждём: список «1. KEY — название (статус)», только ваши незакрытые.
@@ -302,13 +302,13 @@ $env:JIRA_URL="https://jira.company.local"; $env:JIRA_TOKEN="<токен>"; py -
 Шаг 3. Пачка для анализа — то, что получит модель:
 
 ```powershell
-$env:KB_URL="http://<сервер>:8010/mcp"; py -3 opencode\jira\jira_comment_mcp.py --analyze <номер задачи>
+$env:KB_URL="http://<сервер>:8010/mcp"; py -3 pc\jira\jira_comment_mcp.py --analyze <номер задачи>
 ```
 
 Ждём: разделы ЗАДАЧА, ДОКУМЕНТАЦИЯ, КОД, ШАБЛОН РАЗБОРА; в конце
 «[N символов из 10000]», N не больше 10000. В КОД и ДОКУМЕНТАЦИИ — найденное,
 а не «kb недоступен». Эпик пустой, хотя он есть, — задать
-`$env:JIRA_EPIC_FIELD="customfield_<id>"` (id — `opencode\jira\jira_probe.py`).
+`$env:JIRA_EPIC_FIELD="customfield_<id>"` (id — `pc\jira\jira_probe.py`).
 
 Шаг 4. В `~/.continue/config.yaml`: в блок `jira-comments` добавить
 `KB_URL: http://<сервер>:8010/mcp`; в `rules:` — правило «Свои задачи» из
@@ -328,7 +328,7 @@ $env:KB_URL="http://<сервер>:8010/mcp"; py -3 opencode\jira\jira_comment_m
 
 # Комментарии в Jira из Continue — у себя на машине
 
-26.11.2026. `opencode/jira/jira_comment_mcp.py`: черновик -> «да» -> комментарий.
+26.11.2026. `pc/jira/jira_comment_mcp.py`: черновик -> «да» -> комментарий.
 Сервер не трогаем, всё на своём компьютере (PowerShell).
 
 Шаг 1. Личный токен: Jira -> профиль -> Personal Access Tokens -> создать.
@@ -336,7 +336,7 @@ $env:KB_URL="http://<сервер>:8010/mcp"; py -3 opencode\jira\jira_comment_m
 Шаг 2. Проверить доступ (ничего не пишет, только читает задачу):
 
 ```powershell
-$env:JIRA_URL="https://jira.company.local"; $env:JIRA_TOKEN="<токен>"; py -3 opencode\jira\jira_comment_mcp.py --check <номер>
+$env:JIRA_URL="https://jira.company.local"; $env:JIRA_TOKEN="<токен>"; py -3 pc\jira\jira_comment_mcp.py --check <номер>
 ```
 
 Ждём: «Токен принят: <имя>» и название задачи. Ошибка SSL —

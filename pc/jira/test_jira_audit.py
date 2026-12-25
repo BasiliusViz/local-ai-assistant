@@ -1,4 +1,4 @@
-"""Тест отчёта jira_audit на фейковой Jira: python -m pytest opencode/jira -q -p no:anyio"""
+"""Тест отчёта jira_audit на фейковой Jira: python -m pytest pc/jira -q -p no:anyio"""
 
 import json
 import sys

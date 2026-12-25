@@ -10,23 +10,23 @@
 
 ```powershell
 git pull
-Copy-Item opencode\jira\jira.env.example opencode\jira\jira.env
-notepad opencode\jira\jira.env
+Copy-Item pc\jira\jira.env.example pc\jira\jira.env
+notepad pc\jira\jira.env
 ```
 
 Скрипты переехали из `local\`. Если там остался ваш `local\jira.env` — вместо
-копирования образца: `Move-Item local\jira.env opencode\jira\jira.env`. В файле:
+копирования образца: `Move-Item local\jira.env pc\jira\jira.env`. В файле:
 `JIRA_URL`, `JIRA_TOKEN`, `JIRA_WRITE_PROJECTS=<тестовый проект>`,
 `JIRA_CREATE_PROJECT=<он же>` (пусто или `*` — проект спросит окном); при ошибке SSL — `JIRA_CA`. `KB_URL` не задавать.
 
 ## Шаг 2. Доступ к Jira без модели (только чтение)
 
 ```powershell
-py -3 opencode\jira\jira_comment_mcp.py --check ТЕСТ-1
+py -3 pc\jira\jira_comment_mcp.py --check ТЕСТ-1
 ```
 
 ```powershell
-py -3 opencode\jira\jira_comment_mcp.py --my
+py -3 pc\jira\jira_comment_mcp.py --my
 ```
 
 Ждём «Токен принят: <имя>» и список своих задач.
@@ -34,7 +34,7 @@ py -3 opencode\jira\jira_comment_mcp.py --my
 ## Шаг 3. Подключить к OpenCode
 
 В свой `%USERPROFILE%\.config\opencode\opencode.jsonc` перенести из
-`opencode/opencode.example.jsonc` блок `mcp` -> `jira` (вписать полный путь) и пять строк
+`pc/opencode.example.jsonc` блок `mcp` -> `jira` (вписать полный путь) и пять строк
 `jira_jira_*` из `permission`. Провайдера модели не трогать.
 
 ```powershell
@@ -46,11 +46,11 @@ opencode mcp list
 ## Папка для коллег
 
 ```powershell
-py -3 opencode\make_package.py
+py -3 pc\make_package.py
 ```
 
-Результат — `opencode\dist\jira-opencode.zip`: шесть скриптов, образцы настроек и README. Токена, тестов
-и проверочных скриптов там нет. Тексты — в `opencode\package\`.
+Результат — `pc\dist\jira-opencode.zip`: шесть скриптов, образцы настроек и README. Токена, тестов
+и проверочных скриптов там нет. Тексты — в `pc\package\`.
 
 ## Шаг 4. В OpenCode, по порядку
 

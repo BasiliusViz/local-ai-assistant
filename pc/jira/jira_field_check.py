@@ -4,8 +4,8 @@
 из образца, Jira отвечает «is required», хотя значение передано. По выводу видно тип
 поля (строка custom в schema) и формат значения в задачах, где оно заполнено.
 
-Токен — из opencode/jira/jira.env (как у jira_fields.py). Запуск:
-    py -3 opencode\\jira\\jira_field_check.py CPS09 customfield_11801
+Токен — из pc/jira/jira.env (как у jira_fields.py). Запуск:
+    py -3 pc\\jira\\jira_field_check.py CPS09 customfield_11801
 Вывод можно переслать: названия при желании заменить на XXX, ключи и скобки оставить.
 """
 

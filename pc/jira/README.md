@@ -1,4 +1,4 @@
-# opencode/jira/ — скрипты на машине пользователя
+# pc/jira/ — скрипты на машине пользователя
 
 Запускаются у себя, а не на сервере LOCAL-AI, с **личным** токеном Jira.
 Только стандартная библиотека Python 3 — ставить ничего не нужно.
@@ -15,7 +15,7 @@
 | `jira_tasks.py` | `jira_my_issues` и `jira_analyze` (только чтение), клиент MCP `kb` по HTTP |
 | `jira_edit.py` | правка существующей задачи и смена статуса: `jira_issue_edit_draft` -> «да» -> `jira_issue_edit` |
 | `jira_probe.py` | разведка формы создания задачи: поля, эпики, спринты (только чтение) |
-| `test_*.py` | тесты на фейковых Jira и kb: `python -m pytest opencode/jira -q -p no:anyio` |
+| `test_*.py` | тесты на фейковых Jira и kb: `python -m pytest pc/jira -q -p no:anyio` |
 
 ## Комментарии в Jira из OpenCode
 
@@ -27,12 +27,12 @@
 ### Настройка (один раз)
 
 1. Python 3: `py -3 --version`.
-2. Нужна вся папка `opencode/jira`: `jira_comment_mcp.py` берёт соседние модули.
+2. Нужна вся папка `pc/jira`: `jira_comment_mcp.py` берёт соседние модули.
 3. Токен: Jira -> профиль -> Personal Access Tokens -> создать.
 4. Проверить доступ (только читает):
 
    ```powershell
-   $env:JIRA_URL="https://jira.company.local"; $env:JIRA_TOKEN="<токен>"; py -3 opencode\jira\jira_comment_mcp.py --check DEVSEC-12
+   $env:JIRA_URL="https://jira.company.local"; $env:JIRA_TOKEN="<токен>"; py -3 pc\jira\jira_comment_mcp.py --check DEVSEC-12
    ```
 
    Ждём «Токен принят: <имя>» и название задачи.
@@ -40,10 +40,10 @@
    Весь путь без OpenCode — черновик, «да» в консоли, комментарий:
 
    ```powershell
-   py -3 opencode\jira\jira_comment_mcp.py --try DEVSEC-12 "проверка, не обращайте внимания"
+   py -3 pc\jira\jira_comment_mcp.py --try DEVSEC-12 "проверка, не обращайте внимания"
    ```
 5. В `opencode.jsonc` перенести блок `mcp` -> `jira` и строки `jira_jira_*` из
-   `permission` (образец — `opencode/opencode.example.jsonc`). Адрес и токен — в
+   `permission` (образец — `pc/opencode.example.jsonc`). Адрес и токен — в
    `jira.env` рядом со скриптом, образец — `jira.env.example`.
 6. `opencode mcp list` -> `jira connected`. На записи отвечать Allow once, не always.
 
@@ -108,7 +108,7 @@ Markdown модели переводится в разметку Jira: заго�
   бывают одинаковые, например два поля «Проект»). Поле-ссылка на задачу
   (ScriptRunner issue picker, тип `issuelinks`, «Проект» в CPS09) принимает
   только ключ задачи: `customfield_11801=CPS09-123`, название Jira отвергнет.
-  Разобрать незнакомое поле: `py -3 opencode\jira\jira_field_check.py CPS09 customfield_11801`.
+  Разобрать незнакомое поле: `py -3 pc\jira\jira_field_check.py CPS09 customfield_11801`.
 - Поля, которые Jira требует при создании, хотя форма их обязательными не
   называет (валидатор workflow: «Проект», «Стрим заказчик», «Тип квоты»):
   первая попытка получает отказ «Задача НЕ создана. Jira требует поля …», поля
@@ -181,7 +181,7 @@ OpenCode `question`, вызывает его модель: MCP отдаёт ей
   задач с образцом (issue link) не ставится.
 
 Проверка без OpenCode: `--epics` (эпики команды), `--create` (вопросы в
-консоли -> черновик -> «да» -> задача). Для `--create` в `opencode/jira/jira.env`
+консоли -> черновик -> «да» -> задача). Для `--create` в `pc/jira/jira.env`
 нужен `JIRA_CREATE_PROJECT`.
 
 ## Подзадачи и комментарий во много задач
@@ -230,7 +230,7 @@ OpenCode `question`, вызывает его модель: MCP отдаёт ей
   новый черновик. Иначе `PUT` только изменённых полей, затем переход статуса.
   Журнал `JIRA_AUDIT_LOG`: ключ, поля, было/стало.
 - Не меняет: автора, связи, вложения, Time Tracking; не удаляет задачи.
-- Проверка без OpenCode: `python opencode/jira/jira_comment_mcp.py --edit DEVSEC-123`,
+- Проверка без OpenCode: `python pc/jira/jira_comment_mcp.py --edit DEVSEC-123`,
   дальше по строке «поле: значение» (`статус: В работе`, `исполнитель: я`).
 
 ### Ошибки

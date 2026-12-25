@@ -11,8 +11,8 @@ import pytest
 
 import install_opencode as m
 
-ROOT = Path(__file__).resolve().parents[1]
-SAMPLES = [ROOT / "opencode" / "opencode.example.jsonc", ROOT / "opencode" / "package" / "opencode.example.jsonc"]
+HERE = Path(__file__).resolve().parent
+SAMPLES = [HERE / "opencode.example.jsonc", HERE / "package" / "opencode.example.jsonc"]
 REAL = {
     "kb": ["kb_search", "code_search", "cb_search", "jira_search", "jira_query"],
     "code-graph": ["query_graph", "get_node", "get_neighbors", "shortest_path", "god_nodes"],

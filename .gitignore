@@ -30,11 +30,11 @@ Thumbs.db
 cb/
 cb-excluded/
 
-# Личный токен Jira (образец — opencode/jira/jira.env.example); local/ — прежнее место
-opencode/jira/jira.env
-opencode/jira/jira_fields_*.txt
-opencode/jira/jira_audit_*.txt
-# Папка для коллег: собирает opencode/make_package.py
+# Личный токен Jira (образец — pc/jira/jira.env.example). Без папки впереди: токен мог
+# остаться и на прежних местах, opencode/jira/ и local/
+jira.env
+jira_fields_*.txt
+jira_audit_*.txt
+# Папка для коллег: собирает pc/make_package.py (opencode/ — прежнее место)
+pc/dist/
 opencode/dist/
-local/jira.env
-local/jira_fields_*.txt

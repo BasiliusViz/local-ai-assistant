@@ -24,13 +24,13 @@
                           доверяет сертификату Jira
 
 Проверка без OpenCode:
-    python opencode/jira/jira_comment_mcp.py --check DEVSEC-123          только чтение
-    python opencode/jira/jira_comment_mcp.py --try DEVSEC-123 "текст"    черновик -> «да» -> комментарий
-    python opencode/jira/jira_comment_mcp.py --my                         мои открытые задачи
-    python opencode/jira/jira_comment_mcp.py --analyze DEVSEC-123         пачка для анализа (или номер)
-    python opencode/jira/jira_comment_mcp.py --epics                      эпики команды
-    python opencode/jira/jira_comment_mcp.py --create                     задача: вопросы -> черновик -> «да»
-    python opencode/jira/jira_comment_mcp.py --edit DEVSEC-123            правка: «поле: значение» -> черновик -> «да»
+    python pc/jira/jira_comment_mcp.py --check DEVSEC-123          только чтение
+    python pc/jira/jira_comment_mcp.py --try DEVSEC-123 "текст"    черновик -> «да» -> комментарий
+    python pc/jira/jira_comment_mcp.py --my                         мои открытые задачи
+    python pc/jira/jira_comment_mcp.py --analyze DEVSEC-123         пачка для анализа (или номер)
+    python pc/jira/jira_comment_mcp.py --epics                      эпики команды
+    python pc/jira/jira_comment_mcp.py --create                     задача: вопросы -> черновик -> «да»
+    python pc/jira/jira_comment_mcp.py --edit DEVSEC-123            правка: «поле: значение» -> черновик -> «да»
 Подзадачи и комментарий во много задач — jira_bulk.py (только через OpenCode).
 Правка задачи и смена статуса — jira_edit.py.
 
@@ -121,7 +121,7 @@ ENV_FILE = Path(__file__).with_name("jira.env")  # в .gitignore: токен н�
 
 
 def load_env_file(path=None):
-    """Ручной запуск без PowerShell: JIRA_URL=..., JIRA_TOKEN=... из opencode/jira/jira.env.
+    """Ручной запуск без PowerShell: JIRA_URL=..., JIRA_TOKEN=... из pc/jira/jira.env.
     Переменные окружения (jira.env или environment конфига OpenCode) главнее файла.
     JIRA_ENV_FILE — другой путь (тесты так отключают настоящий файл)."""
     path = path or os.getenv("JIRA_ENV_FILE") or ENV_FILE
