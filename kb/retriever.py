@@ -10,9 +10,7 @@ from dataclasses import dataclass, field
 from qdrant_client import QdrantClient, models
 
 from kb import config
-from kb.embedder import embed_batch
-from kb.expander import expand
-from kb.reranker import rerank
+from kb.embedder import embed
 
 log = logging.getLogger(__name__)
 
@@ -125,52 +123,19 @@ def _build_filter(source: str | None, space: str | None) -> models.Filter:
     return models.Filter(must=must, must_not=must_not)
 
 
-def _search_many(queries: list[str], limit: int, flt) -> list:
-    """Поиск по нескольким формулировкам со слиянием по RRF.
-
-    Скоры разных запросов несравнимы между собой, поэтому складываем не их, а
-    обратные ранги: 1/(k + позиция). Документ, попавший в несколько списков,
-    поднимается наверх, даже если ни в одном не был первым.
-
-    В `score` при этом остаётся ЛУЧШИЙ косинус из всех запросов, а не вес RRF:
-    порог MIN_SCORE откалиброван под косинус, и подменять его несравнимой
-    величиной нельзя — иначе отсечка мусора («рецепт борща») перестанет работать.
-    """
-    vectors = embed_batch(queries)
-
-    responses = client().query_batch_points(
+def _nearest(query: str, limit: int, flt) -> list:
+    """Ближайшие по смыслу куски, лучший первым. Порог здесь не применяется."""
+    return client().query_points(
         collection_name=config.COLLECTION,
-        requests=[
-            models.QueryRequest(
-                query=v,
-                using=config.DENSE_VECTOR,
-                filter=flt,
-                limit=limit,
-                with_payload=True,
-            )
-            for v in vectors
-        ],
-    )
-
-    fused: dict[str, float] = {}
-    best: dict[str, object] = {}
-
-    for response in responses:
-        for rank, point in enumerate(response.points):
-            key = str(point.id)
-            fused[key] = fused.get(key, 0.0) + 1.0 / (config.RRF_K + rank + 1)
-            if key not in best or point.score > best[key].score:
-                best[key] = point
-
-    # Сортируем по ЛУЧШЕМУ косинусу среди всех формулировок, а RRF оставляем
-    # тай-брейкером. Чистый RRF здесь вредил: он поднимает то, что нашлось по
-    # всем вариантам сразу, а верный ответ обычно находит ровно одна удачная
-    # переформулировка — и она тонула. Замерено на двух разных вопросах.
-    order = sorted(fused, key=lambda k: (best[k].score, fused[k]), reverse=True)
-    return [best[k] for k in order][:limit]
+        query=embed(query),
+        using=config.DENSE_VECTOR,
+        query_filter=flt,
+        limit=limit,
+        with_payload=True,
+    ).points
 
 
-def _to_hit(point, score: float) -> Hit:
+def _to_hit(point) -> Hit:
     pl = point.payload or {}
     return Hit(
         text=pl.get("text", ""),
@@ -181,31 +146,8 @@ def _to_hit(point, score: float) -> Hit:
         url=pl.get("url", ""),
         updated_at=pl.get("updated_at", ""),
         chunk_idx=pl.get("chunk_idx", 0),
-        score=score,
+        score=point.score,
     )
-
-
-def _rerank_hits(query: str, points, top_k: int) -> "SearchResult":
-    """Вторая ступень: модель переупорядочивает кандидатов и режет по оценке."""
-    texts = [(p.payload or {}).get("text", "") for p in points]
-    scores = rerank(query, texts)
-
-    # Реранк не сработал - отдаём порядок Qdrant со старым порогом,
-    # это хуже, но лучше пустого ответа
-    if not scores:
-        kept = [_to_hit(p, p.score) for p in points if p.score >= config.MIN_SCORE]
-        return SearchResult(hits=kept[:top_k], dropped=len(points) - len(kept))
-
-    ranked = sorted(zip(points, scores), key=lambda x: x[1], reverse=True)
-    hits = [_to_hit(p, s) for p, s in ranked if s >= config.RERANK_MIN][:top_k]
-
-    log.info(
-        "реранк: %d кандидатов -> %d прошло (оценки: %s)",
-        len(points),
-        len(hits),
-        ", ".join(f"{s:+.1f}" for _, s in ranked[:6]),
-    )
-    return SearchResult(hits=hits, dropped=len(points) - len(hits))
 
 
 def qdrant_alive() -> bool:
@@ -283,49 +225,10 @@ def search(
                 f"Доступные: {', '.join(available)}."
             )
 
-    # С реранком берём с запасом и БЕЗ порога: на первой ступени важно не
-    # потерять верный ответ, его позиция неважна — её исправит вторая ступень
-    limit = config.CANDIDATES if config.RERANK else top_k
-
-    flt = _build_filter(source, space)
-
-    # Сначала обычный поиск. Если он уверен - расширение не нужно, и запрос
-    # укладывается в секунду вместо четырёх. Переформулировка включается
-    # только на трудных вопросах, где разрыв в словаре и мешает.
-    points = _search_many([query], limit, flt)
-    if config.EXPAND and (not points or points[0].score < config.EXPAND_IF_BELOW):
-        variants = expand(query)
-        if len(variants) > 1:
-            # Кандидатов с запасом на КАЖДЫЙ вариант. Обрезать здесь нельзя:
-            # сначала отсекаем слабые по порогу, и только потом берём top_k -
-            # иначе хорошие результаты вылетают до фильтрации, а их места
-            # занимают слабые, которые фильтр всё равно выбросит
-            points = _search_many(variants, config.CANDIDATES, flt)
-            points = [p for p in points if p.score >= config.MIN_SCORE][:limit]
-
-    if config.RERANK and points:
-        return _rerank_hits(query, points, top_k)
-
-    hits = []
-    dropped = 0
-    for p in points:
-        if p.score < config.MIN_SCORE:
-            dropped += 1
-            continue
-        pl = p.payload or {}
-        hits.append(
-            Hit(
-                text=pl.get("text", ""),
-                title=pl.get("title", ""),
-                source=pl.get("source", ""),
-                source_id=pl.get("source_id", ""),
-                space=pl.get("space", ""),
-                url=pl.get("url", ""),
-                updated_at=pl.get("updated_at", ""),
-                chunk_idx=pl.get("chunk_idx", 0),
-                score=p.score,
-            )
-        )
+    # Порог отсекает мусор: векторный поиск возвращает что-то всегда
+    points = _nearest(query, top_k, _build_filter(source, space))
+    hits = [_to_hit(p) for p in points if p.score >= config.MIN_SCORE]
+    dropped = len(points) - len(hits)
 
     if dropped:
         log.info("отсеяно по порогу %.2f: %d из %d", config.MIN_SCORE, dropped, len(points))

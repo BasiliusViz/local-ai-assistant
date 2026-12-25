@@ -101,7 +101,6 @@ Graphify при этом не правится — его версия в обр
 
 Что в базе: `docker compose exec cb-graph python /app/graph_store.py stats
 --db /data/graph/graph.sqlite`. Тесты: `python /app/test_graph_store.py`.
-`mcp_prefix.py` — прежняя прослойка над Graphify, сейчас не запускается.
 
 ### Карточки репозиториев и Obsidian
 

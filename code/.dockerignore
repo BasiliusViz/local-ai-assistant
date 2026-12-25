@@ -7,8 +7,6 @@
 !sync.sh
 !jenkins_graph.py
 !test_jenkins_graph.py
-!mcp_prefix.py
-!test_mcp_prefix.py
 !cb-entry.sh
 !graph_store.py
 !graph_server.py

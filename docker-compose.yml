@@ -9,7 +9,6 @@
 # рассчитаны на Linux; для Windows задайте пути в .env.
 #
 #   docker compose up -d                     поднять
-#   docker compose --profile quality up -d   + реранкер (обычно не нужен)
 
 services:
   qdrant:
@@ -42,7 +41,6 @@ services:
         PIP_INDEX_URL: ${PIP_INDEX_URL:-}
         PIP_TRUSTED_HOST: ${PIP_TRUSTED_HOST:-}
     container_name: kb
-    networks: [default, webui]
     restart: unless-stopped
     ports:
       - "${KB_PORT:-8010}:8010"
@@ -55,10 +53,6 @@ services:
       # Confluence — она пишет страницы прямо сюда, в /docs/confluence
       - ${DOCS_DIR:-./data/docs}:/docs
     environment:
-      - KB_RERANK=${KB_RERANK:-0}
-      # Переформулировка выключена: этот kb знает один адрес, и это эмбеддер, а
-      # модель живёт на другом. В новом kb (server/) адреса раздельные
-      - KB_EXPAND=0
       - KB_MIN_SCORE=${KB_MIN_SCORE:-0.48}
       - KB_CODE_BUDGET_CHARS=${KB_CODE_BUDGET_CHARS:-6000}
       - KB_EMBED_MAX_CHARS=${KB_EMBED_MAX_CHARS:-3000}
@@ -138,7 +132,6 @@ services:
         PIP_INDEX_URL: ${PIP_INDEX_URL:-}
         PIP_TRUSTED_HOST: ${PIP_TRUSTED_HOST:-}
     container_name: dojo
-    networks: [default, webui]
     restart: unless-stopped
     command: ["python", "-m", "kb.dojo_server"]
     ports:
@@ -184,7 +177,6 @@ services:
         PIP_INDEX_URL: ${PIP_INDEX_URL:-}
         PIP_TRUSTED_HOST: ${PIP_TRUSTED_HOST:-}
     container_name: code-graph
-    networks: [default, webui]
     restart: unless-stopped
     ports:
       - "${CODE_GRAPH_PORT:-8011}:8011"
@@ -198,13 +190,12 @@ services:
       - GRAPHIFY_MAX_GRAPH_BYTES=${GRAPHIFY_MAX_GRAPH_BYTES:-2GB}
 
   # Граф релиза CB18.5: тот же образ, свой каталог (CB_DIR) и свой порт.
-  # Инструменты отдаются с префиксом cb_ (code/mcp_prefix.py): у двух серверов
-  # Graphify имена совпали бы, и Continue их путает. Релиз статичный —
+  # Инструменты отдаются с префиксом cb_: у двух графов имена совпали бы, и
+  # модель бы их путала. Релиз статичный —
   # обновляется только вручную, ./update-cb.sh. См. guides/PLAN-CB.md
   cb-graph:
     build: *code-graph-build
     container_name: cb-graph
-    networks: [default, webui]
     restart: unless-stopped
     ports:
       - "${CB_GRAPH_PORT:-8013}:8013"
@@ -218,181 +209,3 @@ services:
       - GRAPH_MERGE=no
       - GRAPHIFY_MAX_GRAPH_BYTES=${GRAPHIFY_MAX_GRAPH_BYTES:-2GB}
     command: ["/app/cb-entry.sh"]
-
-  # Веб-чат в браузере: та же модель и те же MCP, что у Continue.
-  # По умолчанию НЕ поднимается: docker compose --profile webui up -d
-  # Камни закрытого контура и почему так — guides/PLAN-OPEN-WEBUI.md,
-  # настройка после запуска — guides/OPEN-WEBUI.md.
-  # Переменные ниже применяются только при ПЕРВОМ старте, дальше живут в базе
-  # Open WebUI; менять потом — в админке.
-  open-webui:
-    profiles: ["webui"]
-    # Версия закреплена: образ в контур заносится руками, :main меняется
-    # каждый день. Полный образ, не slim: в slim нет вшитых моделей
-    image: ${WEBUI_IMAGE:-ghcr.io/open-webui/open-webui:v0.11.4}
-    container_name: open-webui
-    # Только внутренняя сеть webui: нет выхода в интернет и нет Qdrant —
-    # видны лишь MCP-серверы, ollama-gate и webui-tls
-    networks: [webui]
-    restart: unless-stopped
-    # Сторож перед штатным start.sh. Без ключа сессий — не стартовать (молча
-    # придуманный ключ разлогинит всех при пересоздании). На чистой базе без
-    # админа в .env — не стартовать: ENABLE_SIGNUP=false первого пользователя
-    # не останавливает, и админом стал бы первый, кто откроет страницу
-    command:
-      - bash
-      - -c
-      - |
-        if [ -z "$$WEBUI_SECRET_KEY" ]; then
-          echo "СТОП: WEBUI_SECRET_KEY не задан в .env" >&2; exit 1
-        fi
-        if [ ! -f /app/backend/data/webui.db ] && { [ -z "$$WEBUI_ADMIN_EMAIL" ] || [ -z "$$WEBUI_ADMIN_PASSWORD" ]; }; then
-          echo "СТОП: первый запуск без WEBUI_ADMIN_EMAIL/WEBUI_ADMIN_PASSWORD в .env" >&2; exit 1
-        fi
-        if [ "$$WEBUI_MODE" = "https" ]; then
-          export WEBUI_SESSION_COOKIE_SECURE=true WEBUI_AUTH_COOKIE_SECURE=true
-        else
-          echo "ВНИМАНИЕ: WEBUI_MODE=$$WEBUI_MODE — чат без шифрования, пароль идёт открытым текстом" >&2
-        fi
-        exec bash start.sh
-    # Порт на хост НЕ публикуется: пароль и чаты по HTTP не ходят.
-    # Снаружи — только HTTPS через webui-tls
-    volumes:
-      # Именованный том, не папка хоста: при первом запуске Docker копирует в
-      # него вшитые модели из образа. Пустая папка хоста их закрыла бы, и
-      # Open WebUI пошёл бы их качать
-      - open-webui:/app/backend/data
-    environment:
-      # Без постоянного ключа после пересоздания контейнера всех разлогинит
-      - WEBUI_SECRET_KEY=${WEBUI_SECRET_KEY:-}
-      # Secure-cookie включает сторож (command) сам, если WEBUI_MODE=https:
-      # забыть при переходе на HTTPS нельзя. При http — выключены, иначе
-      # браузер не сохранит вход
-      - WEBUI_MODE=${WEBUI_MODE:-http}
-      # --- ничего не качать и никуда не ходить ---
-      - OFFLINE_MODE=true
-      - HF_HUB_OFFLINE=1
-      - ENABLE_VERSION_UPDATE_CHECK=false
-      - ENABLE_WEB_SEARCH=false
-      - ENABLE_COMMUNITY_SHARING=false
-      - ENABLE_DIRECT_CONNECTIONS=false
-      - ENABLE_OPENAI_API=false
-      - ENABLE_CODE_INTERPRETER=false
-      - ENABLE_EVALUATION_ARENA_MODELS=false
-      # --- никакого своего кода в контейнере ---
-      # Плагины (Tools/Functions) — произвольный Python на сервере, а при
-      # старте ещё и pip install из интернета. Наши MCP идут другой веткой и
-      # от этого не зависят (проверено по исходникам v0.11.4). Это обычные
-      # env, не из базы: действуют при каждом старте
-      - ENABLE_PLUGINS=false
-      - ENABLE_PIP_INSTALL_FRONTMATTER_REQUIREMENTS=false
-      - USER_PERMISSIONS_FEATURES_DIRECT_TOOL_SERVERS=false
-      # --- модель: только через ollama-gate, ключа у Open WebUI нет ---
-      - ENABLE_OLLAMA_API=true
-      - OLLAMA_BASE_URLS=http://ollama-gate:11435
-      # Окно 4096 по умолчанию обрежет ответы инструментов
-      - 'DEFAULT_MODEL_PARAMS={"num_ctx": ${WEBUI_NUM_CTX:-32768}}'
-      # --- свой RAG и голос Open WebUI не нужны: поиск — наши MCP ---
-      # Движок эмбеддингов не пустой — значит, локальная модель
-      # (sentence-transformers поверх PyTorch) при старте НЕ грузится в память.
-      # Вызываться он не будет: загрузка файлов выключена, обработка в обход
-      - RAG_EMBEDDING_ENGINE=ollama
-      - RAG_OLLAMA_BASE_URL=http://ollama-gate:11435
-      - BYPASS_EMBEDDING_AND_RETRIEVAL=true
-      - ENABLE_RAG_HYBRID_SEARCH=false
-      - USER_PERMISSIONS_CHAT_FILE_UPLOAD=false
-      # Whisper грузится лениво — при первом голосовом вводе; кнопки убираем
-      - USER_PERMISSIONS_CHAT_STT=false
-      - USER_PERMISSIONS_CHAT_TTS=false
-      # --- фоновые вызовы модели: оставить только заголовки чатов ---
-      - ENABLE_TITLE_GENERATION=true
-      - ENABLE_TAGS_GENERATION=false
-      - ENABLE_FOLLOW_UP_GENERATION=false
-      - ENABLE_AUTOCOMPLETE_GENERATION=false
-      - ENABLE_RETRIEVAL_QUERY_GENERATION=false
-      - ENABLE_SEARCH_QUERY_GENERATION=false
-      # --- пользователи ---
-      # Админ создаётся из .env при первом старте, регистрация закрыта сразу:
-      # иначе админом станет первый, кто успеет открыть страницу.
-      # Пароль после первого входа из .env убрать (см. guides/OPEN-WEBUI.md)
-      - WEBUI_ADMIN_EMAIL=${WEBUI_ADMIN_EMAIL:-}
-      - WEBUI_ADMIN_PASSWORD=${WEBUI_ADMIN_PASSWORD:-}
-      - WEBUI_ADMIN_NAME=${WEBUI_ADMIN_NAME:-admin}
-      - ENABLE_SIGNUP=false
-      - DEFAULT_USER_ROLE=pending
-      # Запросы к API — только со своей страницы (адрес чата, https://...)
-      - CORS_ALLOW_ORIGIN=${WEBUI_ORIGIN:-*}
-      # В чатах находки Dojo и код: админ чужие чаты не читает
-      - ENABLE_ADMIN_CHAT_ACCESS=false
-    depends_on:
-      - ollama-gate
-
-  # HTTPS перед Open WebUI: nginx с самоподписанным (или выданным CA)
-  # сертификатом из WEBUI_CERT_DIR. Конфиг — webui/nginx.conf.
-  # HTTP на WEBUI_HTTP_PORT только перенаправляет на HTTPS
-  webui-tls:
-    profiles: ["webui"]
-    image: ${WEBUI_TLS_IMAGE:-nginx:1.27-alpine}
-    container_name: webui-tls
-    networks: [default, webui]
-    restart: unless-stopped
-    ports:
-      - "${WEBUI_HTTPS_PORT:-443}:443"
-      - "${WEBUI_HTTP_PORT:-80}:80"
-    volumes:
-      # http — временно, без сертификата; https — когда сертификат появится
-      - ./webui/nginx-${WEBUI_MODE:-http}.conf.template:/etc/nginx/templates/default.conf.template:ro
-      - ${WEBUI_CERT_DIR:-./data/webui-cert}:/etc/nginx/certs:ro
-    environment:
-      - WEBUI_HTTPS_PORT=${WEBUI_HTTPS_PORT:-443}
-    depends_on:
-      - open-webui
-
-  # Прокси к шлюзу Ollama для Open WebUI (ollama_proxy.py из образа kb).
-  # Зачем: Open WebUI свои заголовки (x-api-key) добавляет только в POST, а
-  # список моделей GET /api/tags уходит без них — шлюз отвечает 403 и моделей
-  # нет. Прокси дописывает ключ в каждый запрос и не пускает pull/delete/create.
-  # Порт на хост НЕ публикуется: внутри рабочий ключ, видно только из compose
-  ollama-gate:
-    profiles: ["webui"]
-    build:
-      context: .
-      args:
-        PIP_INDEX_URL: ${PIP_INDEX_URL:-}
-        PIP_TRUSTED_HOST: ${PIP_TRUSTED_HOST:-}
-    container_name: ollama-gate
-    networks: [default, webui]
-    restart: unless-stopped
-    command: ["python", "ollama_proxy.py", "--bind", "0.0.0.0", "--port", "11435"]
-    environment:
-      - KB_OLLAMA_URL=${OLLAMA_URL:-http://ollama:11434/v1}
-      - KB_OLLAMA_API_KEY=${OLLAMA_API_KEY:-}
-      - KB_OLLAMA_AUTH_HEADER=${OLLAMA_AUTH_HEADER:-Authorization}
-      - KB_OLLAMA_AUTH_PREFIX=${OLLAMA_AUTH_PREFIX-Bearer }
-      # Без этого print() буферизуется и в docker logs пусто
-      - PYTHONUNBUFFERED=1
-
-  # Реранкер второй ступени. По умолчанию НЕ поднимается: на наших замерах
-  # прибавил один вопрос из пятнадцати, но стоил 48 секунд на запрос (CPU).
-  # Поднять: docker compose --profile quality up -d, затем KB_RERANK=1
-  reranker:
-    profiles: ["quality"]
-    image: ghcr.io/huggingface/text-embeddings-inference:cpu-1.9
-    container_name: reranker
-    restart: unless-stopped
-    ports:
-      - "8081:80"
-    volumes:
-      - ${TEI_DIR:-./data/tei}:/data
-    command: ["--model-id", "BAAI/bge-reranker-v2-m3"]
-
-# Данные Open WebUI: учётки, чаты, настройки и вшитые модели из образа.
-# Удалить вместе с чатами: docker volume rm <проект>_open-webui
-volumes:
-  open-webui:
-
-# webui — внутренняя (internal): у Open WebUI в ней нет маршрута наружу.
-# В неё же входят MCP-серверы, ollama-gate и webui-tls (у них есть и default)
-networks:
-  webui:
-    internal: true
