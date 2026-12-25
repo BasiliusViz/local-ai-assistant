@@ -36,21 +36,24 @@ git clone ССЫЛКА-НА-GITFLIC C:\Tools\local-ai
 
 ## Шаг 3. Перенести папки
 
-Открыть папку `C:\Tools\local-ai\pc` и скопировать из неё `agents` и `skills` в папку OpenCode:
+Папка OpenCode, нет её — создать:
 
 ```text
 C:\Users\ВАШ-ЛОГИН\.config\opencode
 ```
 
-Нет такой папки — создать. Должно получиться:
+Из `C:\Tools\local-ai\pc` скопировать в неё:
+
+- папку `skills` целиком;
+- в папку `agents` — четыре файла: `docs.md`, `code.md`, `jira-search.md`, `analyst.md`.
+
+Должно получиться:
 
 ```text
-.config\opencode\agents\docs.md, code.md, ...
+.config\opencode\agents\docs.md, code.md, jira-search.md, analyst.md
 .config\opencode\skills\cb-ladder, task-plan
 .config\opencode\opencode.jsonc      <- шаг 5
 ```
-
-Файл `agents\dojo.md` нужен только AppSec, остальные его удаляют.
 
 ## Шаг 4. Вписать ключ модели
 
@@ -103,8 +106,7 @@ C:\Users\ВАШ-ЛОГИН\.config\opencode
     "jira_jira_issue_edit": "ask",
     "kb_*": "deny",
     "code-graph_*": "deny",
-    "cb-graph_*": "deny",
-    "dojo_*": "deny"
+    "cb-graph_*": "deny"
   },
   "mcp": {
     "kb": {
