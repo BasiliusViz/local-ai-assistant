@@ -1,4 +1,6 @@
-"""Модель пишет README репозиториев по коду — снизу вверх по папкам (guides/PLAN-CB-SUMMARY.md).
+"""Модель пишет README репозиториев по коду — снизу вверх по папкам.
+
+Зачем: по описаниям kb_search находит «что делает этот сервис». Запускают ночью server/export/repos/cron.sh (через server/update/update-code.sh) и человек:
 
     python summarize.py prepare [<каталог с клонами>] --repo svc   # выжимки без модели
     python summarize.py run     [<каталог с клонами>] --repo svc   # пробный прогон на одном
@@ -21,7 +23,8 @@
 
 Результат: CODE_DIR/.summaries/<репо>/README.md (обзор) и <репо>/<папка>/README.md
 (пересказ папки, теги, файлы, ссылки на подпапки), state.json (хеш входа -> пересказ):
-повторный прогон зовёт модель только там, где вход изменился. prepare кладёт
+повторный прогон зовёт модель только там, где вход изменился. Смена модели сама по себе
+готовое не трогает: переписать написанное другой моделью — run --rewrite (это часы). prepare кладёт
 входы вызовов в .summaries/_prep/<репо>/ — посмотреть глазами, что увидит модель.
 
 Только стандартная библиотека.
@@ -323,14 +326,45 @@ def digest(*parts: str) -> str:
     return hashlib.sha256("\0".join(parts).encode()).hexdigest()[:16]
 
 
+def old_hashes(prompt: str, model_name: str) -> set[str]:
+    """Отметки прежнего вида: в них входило имя модели (GEN_MODEL, без него qwen3:8b)."""
+    names = {model_name, "qwen3:8b", os.environ.get("GEN_MODEL", "").strip()}
+    return {digest(PROMPT_VERSION, n, prompt) for n in names if n}
+
+
 def run_repo(repo: str, repo_dir: Path, prep: dict, state: dict, model: Model | None,
-             hint: str | None, max_ktok: float, save, log=print) -> dict:
-    """Пересказы папок снизу вверх и README. model=None — только посчитать, что пойдёт в модель."""
+             hint: str | None, max_ktok: float, save, log=print, rewrite: bool = False) -> dict:
+    """Пересказы папок снизу вверх и README. model=None — только посчитать, что пойдёт в модель.
+
+    Готовое берётся, пока не изменился вход, какая бы модель его ни написала.
+    rewrite — переписать то, что написала другая модель; прерванный прогон продолжается."""
     st = state.setdefault(repo, {"folders": {}})
     done: dict[str, dict] = {}
     calls = reused = failed = 0
     secs: list[float] = []
-    mname = model.model if model else "-"
+    mname = model.model if model else ""
+
+    def folder_prompt(unit: str, ready: dict) -> str:
+        children = {c: ready[c]["summary"] for c, p in prep["parents"].items() if p == unit and c in ready}
+        return FOLDER_PROMPT.format(repo=repo, folder=unit or "/ (корень)", hint=hint_line(hint),
+                                    body=folder_body(prep, unit, children, max_ktok))
+
+    # Записи прежнего вида, без поля model. Не совпала ни одна — значит, имя прежней модели
+    # неизвестно, и отличить изменённое нечем: берём всё как есть, а не переписываем часами.
+    # Решаем один раз: после прерванного прогона остались бы одни изменённые
+    old_style = {u: f for u, f in st["folders"].items() if "model" not in f and u in prep["parents"]}
+    if old_style and "trust_old" not in st:
+        st["trust_old"] = not any(f.get("hash") in old_hashes(folder_prompt(u, st["folders"]), mname)
+                                  for u, f in old_style.items())
+        if st["trust_old"]:
+            log("    прежняя модель неизвестна — готовые описания оставлены как есть")
+
+    def is_ready(old_hash: str | None, by: str | None, prompt: str) -> bool:
+        if not old_hash or (rewrite and by != mname):
+            return False
+        if by is None:
+            return st.get("trust_old", False) or old_hash in old_hashes(prompt, mname)
+        return old_hash == digest(PROMPT_VERSION, prompt)
 
     def ask(prompt: str, as_json: bool) -> str:
         assert model is not None
@@ -347,13 +381,11 @@ def run_repo(repo: str, repo_dir: Path, prep: dict, state: dict, model: Model | 
         return raw
 
     for unit in order(prep["parents"]):
-        children = {c: done[c]["summary"] for c, p in prep["parents"].items() if p == unit and c in done}
-        body = folder_body(prep, unit, children, max_ktok)
-        prompt = FOLDER_PROMPT.format(repo=repo, folder=unit or "/ (корень)", hint=hint_line(hint), body=body)
-        h = digest(PROMPT_VERSION, mname, prompt)
+        prompt = folder_prompt(unit, done)
+        h = digest(PROMPT_VERSION, prompt)
         old = st["folders"].get(unit)
-        if old and old.get("hash") == h:
-            done[unit] = old
+        if old and is_ready(old.get("hash"), old.get("model"), prompt):
+            done[unit] = st["folders"][unit] = {**old, "hash": h, "model": old.get("model", "")}
             reused += 1
             continue
         calls += 1
@@ -367,7 +399,7 @@ def run_repo(repo: str, repo_dir: Path, prep: dict, state: dict, model: Model | 
             log(f"    {unit or '/'}: модель не ответила ({e}) — пропущено")
             failed += 1
             continue
-        done[unit] = st["folders"][unit] = {"hash": h, **res}
+        done[unit] = st["folders"][unit] = {"hash": h, "model": mname, **res}
         log(f"    {unit or '/':<50} вход ~{ktok(prompt):.1f} ктк, {secs[-1]:.0f} с")
         save()
 
@@ -375,17 +407,19 @@ def run_repo(repo: str, repo_dir: Path, prep: dict, state: dict, model: Model | 
         del st["folders"][gone]
     body = readme_body(prep, repo_dir, {u: d["summary"] for u, d in done.items()})
     prompt = README_PROMPT.format(repo=repo, hint=hint_line(hint), body=body)
-    h = digest(PROMPT_VERSION, mname, prompt)
+    h = digest(PROMPT_VERSION, prompt)
     if failed and model is not None:    # README по неполным пересказам не писать — следующий прогон допишет
         log(f"    README отложен: не готово папок — {failed}")
-    elif st.get("readme_hash") != h:
+    elif is_ready(st.get("readme_hash"), st.get("readme_model"), prompt):
+        st["readme_hash"], st["readme_model"] = h, st.get("readme_model", "")
+    else:
         calls += 1
         if model is None:
             log(f"    README вход ~{ktok(prompt):.1f} ктк")
         else:
             try:
                 st["readme"] = ask(prompt, False).strip()
-                st["readme_hash"] = h
+                st["readme_hash"], st["readme_model"] = h, mname
                 log(f"    README вход ~{ktok(prompt):.1f} ктк, {secs[-1]:.0f} с")
                 save()
             except MODEL_ERRORS as e:
@@ -459,6 +493,8 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--small", type=int, default=8000, help="файл до стольких байт — целиком (8000)")
     ap.add_argument("--max-ktok", type=float, default=24, help="вход одного вызова, тыс. токенов (24)")
     ap.add_argument("--timeout", type=float, default=600, help="секунд на вызов")
+    ap.add_argument("--rewrite", action="store_true",
+                    help="run: переписать и готовое, если его писала другая модель (часы работы)")
     ap.add_argument("--env", type=Path, default=Path(__file__).resolve().parents[2] / ".env")
     a = ap.parse_args(argv)
     load_env(a.env)
@@ -502,7 +538,7 @@ def main(argv: list[str] | None = None) -> int:
             if a.cmd == "prepare":
                 dump_prep(out / "_prep" / repo, root / repo, prep, a.max_ktok)
             r = run_repo(repo, root / repo, prep, state, model, hints.get(repo), a.max_ktok, save,
-                         log=lambda *x: print(*x, flush=True))
+                         log=lambda *x: print(*x, flush=True), rewrite=a.rewrite)
             if model:
                 write_md(out, repo, state[repo], prep)
         except ModelDown as e:

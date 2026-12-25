@@ -13,6 +13,7 @@ import json
 import sys
 import tempfile
 import unittest
+import unittest.mock
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
@@ -103,6 +104,50 @@ class MatchDep(unittest.TestCase):
     def test_generic_chart_dependency(self):
         self.assertIsNone(rc._match_dep("common", "Chart.yaml", {}, self.names))
         self.assertEqual(rc._match_dep("vault-manager", "Chart.yaml", {}, self.names), "vault-manager")
+
+
+class Links(unittest.TestCase):
+    """Ссылки из клона наружу не читаются: чужой репозиторий не покажет файлы сервера."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.root = Path(self.tmp.name) / "release" / "svc"
+        (self.root / ".git").mkdir(parents=True)
+        (self.root / "docs").mkdir()
+        self.secret = Path(self.tmp.name) / "secret.txt"
+        self.secret.write_text("# Секрет\n\nпароль от всего на свете\n", encoding="utf-8")
+        (self.root / ".git" / "config").write_text("url = https://oauth2:token@git\n", encoding="utf-8")
+        (self.root / "docs" / "about.md").write_text("# Сервис\n\nСчитает комиссию.\n", encoding="utf-8")
+
+    def link(self, name, target):
+        """Ссылка; на Windows без прав на неё — обычный файл, который ссылкой притворяется."""
+        path = self.root / name
+        try:
+            path.symlink_to(target)
+        except OSError:
+            path.write_text(target.read_text(encoding="utf-8") if target.is_file() else "", encoding="utf-8")
+            is_symlink, resolve = Path.is_symlink, Path.resolve
+            for attr, fake in (("is_symlink", lambda p: p == path or is_symlink(p)),
+                               ("resolve", lambda p, *a, **k: resolve(target if p == path else p, *a, **k))):
+                patch = unittest.mock.patch.object(Path, attr, fake)
+                patch.start()
+                self.addCleanup(patch.stop)
+        return path
+
+    def test_outside(self):
+        self.link("README.md", self.secret)
+        self.assertIsNone(rc.find_readme(self.root))
+        self.assertNotIn("README.md", [p.name for p in rc.walk(self.root)])
+        self.assertNotIn("пароль", json.dumps(rc.scan_repo(self.root), ensure_ascii=False, default=str))
+
+    def test_git_config(self):
+        self.link("README.md", self.root / ".git" / "config")
+        self.assertIsNone(rc.find_readme(self.root))
+
+    def test_inside_is_fine(self):
+        self.link("README.md", self.root / "docs" / "about.md")
+        self.assertEqual(rc.find_readme(self.root).name, "README.md")
 
 
 class Cards(unittest.TestCase):

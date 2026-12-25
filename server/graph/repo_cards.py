@@ -83,12 +83,27 @@ NOTE_MARK = "generated: repo_cards.py"   # метка своих заметок 
 
 # --- обход файлов ---------------------------------------------------------
 
+def leads_out(path: Path, root: Path) -> bool:
+    """Символическая ссылка на файл вне клона или в его .git.
+
+    Содержимое клона — чужое: ссылка на /etc/passwd или на .git/config (там бывает
+    токен) увела бы текст этого файла в карточку, которую видят все."""
+    if not path.is_symlink():
+        return False
+    try:
+        inside = path.resolve().relative_to(root.resolve())
+    except (OSError, RuntimeError, ValueError):     # наружу, в никуда или по кругу
+        return True
+    return ".git" in inside.parts
+
+
 def walk(root: Path):
-    """Файлы репозитория без vendor, тестов и служебных каталогов."""
+    """Файлы репозитория без vendor, тестов, служебных каталогов и ссылок наружу.
+    По ссылкам на каталоги os.walk не ходит сам."""
     for d, dirs, files in os.walk(root):
         dirs[:] = [x for x in dirs if x not in SKIP_DIRS and not x.startswith(".")]
         for f in files:
-            if not TEST_FILE.search(f):
+            if not TEST_FILE.search(f) and not leads_out(Path(d) / f, root):
                 yield Path(d) / f
 
 
@@ -114,7 +129,8 @@ _HOWTO = re.compile(r"^\W*\d*\W*(install|usage|getting started|quick ?start|buil
 
 def find_readme(root: Path) -> Path | None:
     try:
-        names = {p.name.lower(): p for p in root.iterdir() if p.is_file()}
+        names = {p.name.lower(): p for p in root.iterdir()
+                 if p.is_file() and not leads_out(p, root)}
     except OSError:
         return None
     for n in README_NAMES:
@@ -587,6 +603,7 @@ _BAD_FILE = re.compile(r'[\\/:*?"<>|#^\[\]]')
 
 
 def load(path: Path) -> dict:
+    """Готовые карточки из cards.json."""
     return json.loads(path.read_text(encoding="utf-8"))
 
 

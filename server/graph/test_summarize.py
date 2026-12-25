@@ -1,3 +1,5 @@
+"""Проверка summarize.py на выдуманных репозиториях и заглушке модели: python -m pytest server/graph -q"""
+
 import json
 import os
 import tempfile
@@ -112,6 +114,51 @@ class TestSummarize(unittest.TestCase):
             self.assertNotRegex(sub.split("\n---\n", 1)[1], r"\d\d\.\d\d\.\d{4}")
             self.assertIn("Теги: тег", sub)
             self.assertIn("`b.py`", sub)
+
+    def run_with(self, r, state, name, **kw):
+        """Прогон моделью с таким именем; сколько раз её позвали."""
+        m = FakeModel()
+        m.model = name
+        prep = S.prepare_repo(r, "svc", None, 0.001, 8000)
+        S.run_repo("svc", r, prep, state, m, None, 24, lambda: None, log=lambda *_: 0, **kw)
+        return len(m.prompts)
+
+    def old_state(self, r, name):
+        """Готовые описания с отметками прежнего вида: имя модели внутри хеша, поля model нет."""
+        state, digest = {}, S.digest
+        with unittest.mock.patch.object(S, "digest", lambda v, *p: digest(v, name, *p)):
+            self.run_with(r, state, name)
+        for f in state["svc"]["folders"].values():
+            del f["model"]
+        del state["svc"]["readme_model"]
+        return state
+
+    def test_new_model_keeps_ready(self):
+        with tempfile.TemporaryDirectory() as t:
+            r = make_repo(Path(t))
+            state = {}
+            total = self.run_with(r, state, "старая")
+            self.assertEqual(self.run_with(r, state, "новая"), 0)
+            # явный ключ переписывает всё, а второй раз — уже ничего: прерванный прогон продолжится
+            self.assertEqual(self.run_with(r, state, "новая", rewrite=True), total)
+            self.assertEqual(self.run_with(r, state, "новая", rewrite=True), 0)
+
+    def test_old_state_known_model(self):
+        with tempfile.TemporaryDirectory() as t, unittest.mock.patch.dict(os.environ, {"GEN_MODEL": "прежняя"}):
+            r = make_repo(Path(t))
+            state = self.old_state(r, "прежняя")
+            (r / "src" / "deep" / "b.py").write_text("x = 2\n")
+            changed = self.run_with(r, state, "новая")          # только изменённое и его предки
+            self.assertTrue(0 < changed < len(state["svc"]["folders"]) + 1)
+            self.assertEqual(self.run_with(r, state, "новая"), 0)
+
+    def test_old_state_unknown_model(self):
+        with tempfile.TemporaryDirectory() as t, unittest.mock.patch.dict(os.environ, {"GEN_MODEL": ""}):
+            r = make_repo(Path(t))
+            state = self.old_state(r, "никому не известная")
+            self.assertEqual(self.run_with(r, state, "новая"), 0)
+            (r / "big" / "huge.py").write_text("y = 1\n")        # дальше изменения видны как обычно
+            self.assertGreater(self.run_with(r, state, "новая"), 0)
 
     def test_model_errors(self):
         class Broken(FakeModel):
