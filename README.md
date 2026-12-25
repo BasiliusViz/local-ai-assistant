@@ -88,6 +88,7 @@
 
 ## С чего начать
 
+- **Поставить с нуля, по шагам** — [guides/INSTALL.md](guides/INSTALL.md): где скачать OpenCode, что куда вписать, сервер.
 - **Пользоваться** — [pc/README.md](pc/README.md): нужен адрес сервера, дальше две команды.
 - **Развернуть** — [server/README.md](server/README.md): Linux, Docker, адреса модели и эмбеддера.
 - **Понять, как сделано, или добавить свой инструмент** — [server/mcp/README.md](server/mcp/README.md).

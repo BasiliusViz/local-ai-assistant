@@ -64,7 +64,7 @@ BARE_HOST = re.compile(r"(?<![\w./-])(?:[\w.+-]+@)?((?:[a-z0-9-]+\.)+(?:ru|su|р
                        r"(?![\w-]|\.\w|\()", re.I)
 FAKE_HOST = re.compile(r"(^|\.)(company\.local|test|localhost|example\.com|example\.org)$", re.I)
 KNOWN_HOSTS = {
-    "github.com", "opencode.ai", "deb.debian.org", "atlassian.com", "maven.apache.org", "pypi.org",
+    "github.com", "python.org", "www.python.org", "opencode.ai", "deb.debian.org", "atlassian.com", "maven.apache.org", "pypi.org",
     # контейнеры и заглушки в примерах
     "qdrant", "alert-manager", "host", "llm", "gw", "jev", "wiki", "jira", "dojo", "git", "ci", "srv", "a", "j", "w", "x",
     "bb.local", "git.local", "jira.local", "dojo.local", "x.local", "elsewhere.local", "jira.corp.local",
