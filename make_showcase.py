@@ -56,7 +56,7 @@ BARE = re.compile(SECRET_NAME + r"[\"']?\s*[:=]\s*(?P<value>[^\s\"'`,;&)}\]]{12,
 URL_LOGIN = re.compile(r"\b[a-z][a-z0-9+.-]*://(?P<value>[^\s/@\"'`]+)@", re.I)
 BEARER = re.compile(r"\b(?:Bearer|Basic)\s+(?P<value>[A-Za-z0-9_\-+/=.]{16,})")
 IP = re.compile(r"(?<!\d)(?<!\d\.)\d{1,3}(?:\.\d{1,3}){3}(?!\.?\d)")
-HOST = re.compile(r"(?:\b(?:https?|ssh|git|ldaps?|postgres(?:ql)?|redis|amqp)://(?:[^\s/@\"'<>]+@)?|(?<![\w.])git@(?=[\w.-]+:))([\w.-]+)", re.I)
+HOST = re.compile(r"(?:\b[a-z][a-z0-9+.-]*://(?:[^\s/@\"'<>]+@)?|(?<![\w.])git@(?=[\w.-]+:))([\w.-]+)", re.I)
 # Адреса из примеров и тестов, все выдуманные, и общедоступные сайты. Любой другой, даже короткое
 # имя без точки, — возможно, настоящий сервер компании: сборка остановится
 # Имя сервера без https:// и домен почты: jira.firma.ru:8443, ivanov@firma.ru
@@ -99,7 +99,8 @@ def looks_random(value: str) -> bool:
 
 # ${VAR}, ${VAR:-}, ${VAR:?нет значения}, $(команда), $var, {token}, <токен>, вызов функции m.group(0)
 PLACEHOLDER = re.compile(r"\$\{\w+(?::?-)?\}|\$\{\w+:\?[^}]*\}?|\$\([^)]*\)|\$[A-Z_]+|\$[a-z_]+|\{(?:env:)?[a-z_][\w.]*\}|"
-                         r"<[^<>]*>|\.{3}|…|[a-z_]+(?:\.[a-z_]+)*\([^()]*\)?", re.I)
+                         r"<[^<>]*>|\.{3}|…|"
+                         r"(?-i:[a-z_]+(?:\.[a-z_]+)*\([\w\s.,'\"]*\))", re.I)
 
 
 def is_example(value: str) -> bool:
