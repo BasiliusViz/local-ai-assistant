@@ -6,7 +6,6 @@
 
 Токен — из pc/jira/jira.env (как у jira_fields.py). Запуск:
     py -3 pc\\jira\\jira_field_check.py DEMO customfield_11801
-Вывод можно переслать: названия при желании заменить на XXX, ключи и скобки оставить.
 """
 
 import json
