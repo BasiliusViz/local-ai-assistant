@@ -168,7 +168,7 @@ def ensure_collection(client: QdrantClient, name: str) -> None:
                 size=config.EMBED_DIM, distance=models.Distance.COSINE
             )
         },
-        # Место под гибридный поиск: заполнять нечем (Ollama не даёт sparse),
+        # Место под гибридный поиск: заполнять нечем (эмбеддер отдаёт только dense),
         # но слот создаётся сразу - иначе потом переиндексировать всё заново
         sparse_vectors_config={"sparse": models.SparseVectorParams()},
     )

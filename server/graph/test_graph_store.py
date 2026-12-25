@@ -372,7 +372,7 @@ class ToolsTest(unittest.TestCase):
 
 
 class ProtocolTest(unittest.TestCase):
-    """HTTP как у Continue: initialize, уведомление, tools/list, tools/call, GET."""
+    """HTTP как у клиента MCP: initialize, уведомление, tools/list, tools/call, GET."""
 
     @classmethod
     def setUpClass(cls):

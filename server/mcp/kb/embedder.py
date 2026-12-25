@@ -1,4 +1,4 @@
-"""Эмбеддинги через Ollama по OpenAI-совместимому эндпоинту.
+"""Эмбеддинги из vLLM по OpenAI-совместимому /v1/embeddings.
 
 Критично: модель обязана совпадать с той, которой индексировали
 (kb/doc_index.py, bge-m3). Иначе векторы окажутся из разных пространств
@@ -23,26 +23,27 @@ def embed_batch(texts: list[str]) -> list[list[float]]:
     if not texts:
         return []
 
-    url = config.embeddings_url()
+    if not config.EMBED_URL:
+        raise EmbedError("Адрес эмбеддера не задан: впишите VLLM_EMBED_URL в .env")
+    url = f"{config.EMBED_URL}/embeddings"
     try:
         resp = httpx.post(
             url,
             json={"model": config.EMBED_MODEL, "input": texts},
-            headers=config.auth_headers(),
+            headers=config.EMBED_HEADERS,
             timeout=config.HTTP_TIMEOUT,
         )
         if resp.status_code in (401, 403):
             raise EmbedError(
                 f"{resp.status_code}: доступ к {url} не разрешён. "
-                "Задайте KB_OLLAMA_API_KEY; если шлюз ждёт ключ в другом "
-                "заголовке — KB_OLLAMA_AUTH_HEADER и KB_OLLAMA_AUTH_PREFIX "
+                "Проверьте в .env VLLM_EMBED_API_KEY; если шлюз ждёт ключ в другом "
+                "заголовке — VLLM_EMBED_AUTH_HEADER и VLLM_EMBED_AUTH_PREFIX "
                 "(для x-api-key префикс должен быть пустым)"
             )
         if resp.status_code == 404:
             raise EmbedError(
-                f"404: пути {url} нет. Возможно, шлюз пробрасывает только "
-                "родное API Ollama — тогда задайте KB_OLLAMA_API=native "
-                "(или OLLAMA_API=native в .env)"
+                f"404: пути {url} нет, либо на сервере нет модели {config.EMBED_MODEL}. "
+                "Проверьте VLLM_EMBED_URL и VLLM_EMBED_MODEL в .env"
             )
         if resp.status_code >= 400:
             # Тело ответа — главное: там причина («input length exceeds the
@@ -60,16 +61,11 @@ def embed_batch(texts: list[str]) -> list[list[float]]:
         ) from e
 
     payload = resp.json()
-    # Форматы ответа разные: OpenAI-совместимый отдаёт data[].embedding,
-    # родное API Ollama — embeddings[]
-    if config.OLLAMA_API == "native":
-        vectors = payload.get("embeddings", [])
-    else:
-        vectors = [item["embedding"] for item in payload.get("data", [])]
+    vectors = [item["embedding"] for item in payload.get("data", [])]
 
     if len(vectors) != len(texts):
         raise EmbedError(
-            f"Ollama вернула {len(vectors)} векторов на {len(texts)} строк"
+            f"Эмбеддер вернул {len(vectors)} векторов на {len(texts)} строк"
         )
 
     got = len(vectors[0])

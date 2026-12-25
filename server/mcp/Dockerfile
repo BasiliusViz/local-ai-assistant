@@ -34,8 +34,7 @@ COPY pc/tools/ ./tools/
 
 # Внутри контейнера localhost - это сам контейнер, а не хост.
 # Соседние сервисы доступны по именам из compose.
-ENV KB_OLLAMA_URL=http://ollama:11434/v1 \
-    KB_QDRANT_URL=http://qdrant:6333 \
+ENV KB_QDRANT_URL=http://qdrant:6333 \
     KB_HOST=0.0.0.0 \
     KB_PORT=8010 \
     PYTHONUNBUFFERED=1

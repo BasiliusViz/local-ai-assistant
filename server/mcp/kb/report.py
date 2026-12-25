@@ -323,21 +323,29 @@ ADVICE_PROMPT = """Ты инженер по безопасности прило�
 Ответ по-русски:"""
 
 
-def chat_endpoint(base: str | None) -> str:
-    """Куда слать запрос к модели.
+def llm(model_url: str | None) -> tuple[str, str]:
+    """Адрес /v1 и имя модели. Без ключа --model-url берём из настроек (VLLM_URL)."""
+    import requests
 
-    Без ключа берём адрес из настроек. С ключом — собираем от переданного:
-    в .env сервера адрес модели часто записан именем, которое резолвится
-    только внутри докера (host.docker.internal), и с рабочей машины по нему
-    не достучаться.
-    """
+    base = config.with_v1(model_url or config.LLM_URL)
     if not base:
-        return config.chat_url()
-    base = base.rstrip("/")
-    if base.endswith("/v1"):
-        base = base[:-3].rstrip("/")
-    return f"{base}/api/chat" if config.OLLAMA_API == "native" else f"{base}/v1/chat/completions"
+        raise RuntimeError("адрес модели не задан: VLLM_URL в .env или ключ --model-url")
+    if config.LLM_MODEL:
+        return base, config.LLM_MODEL
+    resp = requests.get(f"{base}/models", headers=config.LLM_HEADERS, timeout=30)
+    resp.raise_for_status()
+    return base, resp.json()["data"][0]["id"]
 
+
+def ask(url: str, body: dict) -> str:
+    """Один запрос к модели, текст ответа без хода рассуждений: в документе ему не место."""
+    import requests
+
+    headers = {"Content-Type": "application/json", **config.LLM_HEADERS}
+    resp = requests.post(url, json=body, headers=headers, timeout=180)
+    resp.raise_for_status()
+    text = resp.json()["choices"][0]["message"]["content"] or ""
+    return text.split("</think>", 1)[-1].strip()
 
 
 def looks_foreign(text: str) -> bool:
@@ -363,7 +371,7 @@ def looks_foreign(text: str) -> bool:
     return cjk >= 8 and cjk > len(text) * 0.02
 
 
-def advise(hits: list, limit: int, ollama: str | None = None) -> dict:
+def advise(hits: list, limit: int, model_url: str | None = None) -> dict:
     """Предложения по исправлению для самых серьёзных находок.
 
     Зовём модель по одной находке: так ответ конкретнее, чем при пересказе
@@ -373,16 +381,17 @@ def advise(hits: list, limit: int, ollama: str | None = None) -> dict:
     Любая ошибка молча пропускается: документ без предложения полезнее, чем
     отсутствие документа.
     """
-    import requests
-
     out: dict[str, str] = {}
     if limit <= 0:
         return out
 
-    native = config.OLLAMA_API == "native"
-    url = chat_endpoint(ollama)
-    print(f"  модель: {config.EXPAND_MODEL} на {url}")
-    headers = {"Content-Type": "application/json", **config.auth_headers()}
+    try:
+        base, model = llm(model_url)
+    except Exception as e:
+        print(f"  [!] предложений не будет: модель недоступна ({e})")
+        return out
+    url = f"{base}/chat/completions"
+    print(f"  модель: {model} на {url}")
 
     for hit in hits[:limit]:
         prompt = ADVICE_PROMPT.format(
@@ -394,37 +403,24 @@ def advise(hits: list, limit: int, ollama: str | None = None) -> dict:
             description=(hit.description or "нет описания")[:1500],
             mitigation=(hit.mitigation or "нет")[:800],
         )
-        body = {"model": config.EXPAND_MODEL, "stream": False}
-        if native:
-            body["messages"] = [{"role": "user", "content": prompt}]
-            body["options"] = {"num_predict": 400}
-        else:
-            body["messages"] = [{"role": "user", "content": prompt}]
-            body["max_tokens"] = 400
+        body = {
+            "model": model,
+            "messages": [{"role": "user", "content": prompt}],
+            "max_tokens": 400,
+            # иначе все 400 токенов уйдут на размышление
+            "chat_template_kwargs": {"enable_thinking": False},
+        }
 
         try:
-            resp = requests.post(url, json=body, headers=headers, timeout=180)
-            resp.raise_for_status()
-            data = resp.json()
-            text = (
-                data.get("message", {}).get("content", "")
-                if native
-                else data["choices"][0]["message"]["content"]
-            )
+            text = ask(url, body)
         except Exception as e:
             log.debug("предложение для %s не получено: %s", hit.finding_id, e)
             print(f"  [!] находка {hit.finding_id}: предложение не получено ({e})")
             print(
                 f"      адрес модели: {url}. Если он не виден с этой машины, "
-                "задайте свой ключом --ollama http://АДРЕС:11434"
+                "задайте свой ключом --model-url http://АДРЕС/v1"
             )
             continue
-
-        text = text.strip()
-        # Некоторые модели пишут ход рассуждений перед ответом — в документ
-        # ему не место
-        if "</think>" in text:
-            text = text.split("</think>", 1)[1].strip()
 
         if looks_foreign(text):
             # Одна повторная попытка с явным напоминанием. Если и она съехала,
@@ -433,22 +429,14 @@ def advise(hits: list, limit: int, ollama: str | None = None) -> dict:
             print(f"  [!] находка {hit.finding_id}: ответ не на русском, повторяю")
             try:
                 body["messages"] = [
-                    {"role": "user", "content": prompt},
+                    # system — первым: иначе vLLM с шаблоном Qwen отвечает 400
                     {
                         "role": "system",
                         "content": "Отвечай исключительно на русском языке.",
                     },
+                    {"role": "user", "content": prompt},
                 ]
-                resp = requests.post(url, json=body, headers=headers, timeout=180)
-                resp.raise_for_status()
-                data = resp.json()
-                text = (
-                    data.get("message", {}).get("content", "")
-                    if native
-                    else data["choices"][0]["message"]["content"]
-                ).strip()
-                if "</think>" in text:
-                    text = text.split("</think>", 1)[1].strip()
+                text = ask(url, body)
             except Exception as e:
                 log.debug("повтор для %s не удался: %s", hit.finding_id, e)
                 text = ""
@@ -581,7 +569,7 @@ def main() -> int:
         "находок (0 — не просить). Каждая занимает секунды",
     )
     ap.add_argument(
-        "--ollama",
+        "--model-url",
         metavar="URL",
         help="адрес модели, если из .env не подходит: в нём часто записано имя, "
         "которое резолвится только внутри докера",
@@ -618,7 +606,7 @@ def main() -> int:
     advice = {}
     if args.advice:
         print(f"Готовлю предложения по исправлению (до {args.advice} находок)...")
-        advice = advise(hits, args.advice, args.ollama)
+        advice = advise(hits, args.advice, args.model_url)
 
     default_dir = Path.cwd() if args.server else Path("/docs/reports")
     out = Path(args.out) if args.out else default_dir / (

@@ -7,8 +7,8 @@
     python server/checks/check_vllm.py --parallel 8        # + 8 одновременных запросов
     python server/checks/check_vllm.py --decision-api decide --decision-url http://jev:8000/v1
                                              # + модель решений (JEV-27B-VL, /v1/decide)
-    python server/checks/check_vllm.py --embed-model bge-m3 --compare-embed --compare-index 5
-                                             # + эмбеддер: сверка с Ollama и с векторами в Qdrant
+    python server/checks/check_vllm.py --embed-model bge-m3 --compare-index 5
+                                             # + эмбеддер: сверка с векторами в Qdrant
     python server/checks/check_vllm.py --skip-main ...     # только модель решений / эмбеддер
 
 Только стандартная библиотека: запускается и на сервере, и у пользователя
@@ -21,14 +21,13 @@
     VLLM_AUTH_HEADER   заголовок ключа, по умолчанию Authorization
     VLLM_AUTH_PREFIX   префикс, по умолчанию "Bearer " (для x-api-key — пусто)
     VLLM_MODEL         модель; по умолчанию первая из /v1/models
-Если VLLM_* не заданы, берутся OLLAMA_URL / OLLAMA_API_KEY / OLLAMA_AUTH_*.
 Модель решений и эмбеддер — свои адреса, если они на другом сервере:
     VLLM_DECISION_URL, _API_KEY, _AUTH_HEADER, _AUTH_PREFIX, _MODEL,
     VLLM_DECISION_API  chat (guided decoding + logprobs чат-модели), decide
                        (JEV, POST /v1/decide) или systemone (Clef/Jev, /v1/systemone)
     VLLM_EMBED_URL, _API_KEY, _AUTH_HEADER, _AUTH_PREFIX, VLLM_EMBED_MODEL
-Не заданы — те же, что у основной модели. Для сверки: OLLAMA_URL, OLLAMA_API
-(native — родное /api/embed), EMBED_MODEL, QDRANT_URL, QDRANT_API_KEY.
+Не заданы — те же, что у основной модели. Для сверки: QDRANT_URL,
+QDRANT_API_KEY.
 Ключ лучше в переменной, а не в аргументе: аргументы попадают в историю.
 
 Что проверяется и зачем:
@@ -38,7 +37,7 @@
             маршрут «где искать: code/jira/dojo/docs» на 20 русских вопросах —
             точность и уверенность; у модели решений — формат ответа.
   Эмбеддер: размерность 1024, векторы разных текстов различаются, косинус
-            с Ollama и с векторами из индекса > 0.99 (та же модель — индекс
+            с векторами из индекса > 0.99 (та же модель — индекс
             годится; нет — переезд эмбеддера = переиндексация всего).
   Сведения: выключается ли «размышление» (Qwen3), кеш префикса, параллельность.
 
@@ -100,7 +99,7 @@ class Client:
 
     def call(self, method, path, body=None, timeout=None, root=False):
         """-> (код, json|текст, секунды). Код 0 — нет соединения.
-        root=True — путь от корня сервера, без /v1 (Ollama /api/*, Qdrant)."""
+        root=True — путь от корня сервера, без /v1 (Qdrant)."""
         data = json.dumps(body).encode() if body is not None else None
         req = urllib.request.Request((self.root if root else self.base) + path, data=data, method=method,
                                      headers=self.headers)
@@ -182,7 +181,7 @@ def check_models(c, model_arg):
     owner = {m.get("owned_by") for m in models}
     report("OpenCode", "OK", "GET /v1/models", f"{names} (owned_by: {', '.join(map(str, owner))})")
     if "vllm" not in owner:
-        report("Сведения", "WARN", "это vLLM?", "owned_by не vllm — возможно, ещё Ollama или другой сервер")
+        report("Сведения", "WARN", "это vLLM?", "owned_by не vllm — возможно, другой сервер")
     model = model_arg or models[0]["id"]
     if model_arg and model_arg not in [m.get("id") for m in models]:
         report("OpenCode", "FAIL", "модель в списке", f"{model_arg} нет среди: {names}")
@@ -404,34 +403,28 @@ def cos(a, b):
     return sum(x * y for x, y in zip(a, b)) / (na * nb) if na and nb else 0.0
 
 
-def embed(c, model, texts, native=False):
-    """-> (векторы | None, ошибка). native — родное API Ollama /api/embed."""
-    if native:
-        code, data, _ = c.call("POST", "/api/embed", {"model": model, "input": texts}, root=True)
-        if code == 200 and isinstance(data, dict) and data.get("embeddings"):
-            return data["embeddings"], ""
-        return None, f"код {code}: {short(data, 120)}"
+def embed(c, model, texts):
+    """-> (векторы | None, ошибка)."""
     code, data, _ = c.call("POST", "/embeddings", {"model": model, "input": texts})
     if code != 200 or not isinstance(data, dict) or not data.get("data"):
         return None, f"код {code}: {short(data, 120)}"
     return [d["embedding"] for d in sorted(data["data"], key=lambda d: d.get("index", 0))], ""
 
 
-def embed_many(c, model, texts, native=False, batch=16):
+def embed_many(c, model, texts, batch=16):
     out = []
     for i in range(0, len(texts), batch):
-        vecs, err = embed(c, model, texts[i:i + batch], native)
+        vecs, err = embed(c, model, texts[i:i + batch])
         if vecs is None:
             return None, err
         out += vecs
     return out, ""
 
 
-def check_embed(c, model, ollama=None, qdrant=None, per_source=0, max_chars=3000, native=False):
-    """ollama = (Client, модель, native) — текущий эмбеддер индекса; qdrant — Client к Qdrant.
-    native — кандидат сам Ollama с родным API."""
+def check_embed(c, model, qdrant=None, per_source=0, max_chars=3000):
+    """qdrant — Client к Qdrant: сверить векторы с теми, что уже в индексе."""
     texts = [t for _, t in EMBED_TEXTS]
-    vecs, err = embed(c, model, texts, native)
+    vecs, err = embed(c, model, texts)
     if vecs is None:
         report("Эмбеддер", "FAIL", f"эмбеддинги {model}", err)
         return
@@ -443,21 +436,8 @@ def check_embed(c, model, ollama=None, qdrant=None, per_source=0, max_chars=3000
     pair = max(cos(vecs[i], vecs[j]) for i in range(len(vecs)) for j in range(i + 1, len(vecs)))
     report("Эмбеддер", "OK" if pair < 0.98 else "FAIL", "векторы разных текстов различаются",
            f"самая похожая пара: косинус {pair:.3f}")
-    if ollama:
-        oc, omodel, native = ollama
-        ref, err = embed(oc, omodel, texts, native)
-        if ref is None:
-            report("Эмбеддер", "WARN", f"сверка с Ollama ({omodel})", err)
-        elif len(ref[0]) != dim:
-            report("Эмбеддер", "FAIL", f"сверка с Ollama ({omodel})", f"размерность {len(ref[0])} против {dim}")
-        else:
-            sims = [cos(a, b) for a, b in zip(vecs, ref)]
-            report("Эмбеддер", "OK" if min(sims) > 0.99 else "FAIL", f"сверка с Ollama ({omodel}), косинус",
-                   ", ".join(f"{lab} {s:.4f}" for (lab, _), s in zip(EMBED_TEXTS, sims))
-                   + ("" if min(sims) > 0.99 else " — векторы другие, переезд = переиндексация всего"))
     if qdrant and per_source:
-        compare_index(qdrant, per_source, max_chars, [("кандидат " + model, c, model, native)]
-                      + ([("Ollama " + ollama[1], *ollama)] if ollama else []))
+        compare_index(qdrant, per_source, max_chars, c, model)
 
 
 def index_text(collection, p, max_chars):
@@ -506,7 +486,7 @@ def sample_index(q, collection, per_source):
     return picked, ""
 
 
-def compare_index(q, per_source, max_chars, embedders):
+def compare_index(q, per_source, max_chars, c, model):
     """Векторы из Qdrant против векторов эмбеддера на том же тексте: «та же ли модель, что в индексе»."""
     for collection in ("knowledge", "code"):
         picked, err = sample_index(q, collection, per_source)
@@ -527,16 +507,16 @@ def compare_index(q, per_source, max_chars, embedders):
                     stored.append(v)
             if not texts:
                 continue
-            for name, c, model, native in embedders:
-                vecs, err = embed_many(c, model, texts, native)
-                if vecs is None:
-                    report("Эмбеддер", "FAIL", f"индекс {collection}/{src}: {name}", err)
-                    continue
-                sims = [cos(a, b) for a, b in zip(vecs, stored)]
-                worst = min(sims)
-                report("Эмбеддер", "OK" if worst > 0.99 else "FAIL", f"индекс {collection}/{src}: {name}",
-                       f"кусков {len(sims)}, косинус мин {worst:.4f}, средн {sum(sims) / len(sims):.4f}"
-                       + ("" if worst > 0.99 else " — не та модель/сборка, что в индексе"))
+            name = f"индекс {collection}/{src}: {model}"
+            vecs, err = embed_many(c, model, texts)
+            if vecs is None:
+                report("Эмбеддер", "FAIL", name, err)
+                continue
+            sims = [cos(a, b) for a, b in zip(vecs, stored)]
+            worst = min(sims)
+            report("Эмбеддер", "OK" if worst > 0.99 else "FAIL", name,
+                   f"кусков {len(sims)}, косинус мин {worst:.4f}, средн {sum(sims) / len(sims):.4f}"
+                   + ("" if worst > 0.99 else " — не та модель/сборка, что в индексе"))
 
 
 # ------------------------------------------------------------------ модель решений
@@ -706,10 +686,8 @@ def main():
     p.add_argument("--decision-url")
     p.add_argument("--decision-model")
     p.add_argument("--decision-api", choices=list(ROUTERS))
-    p.add_argument("--embed-url", help="адрес эмбеддера; ollama — текущий Ollama из .env (OLLAMA_*)")
+    p.add_argument("--embed-url", help="адрес эмбеддера, если не из .env")
     p.add_argument("--embed-model")
-    p.add_argument("--compare-embed", action="store_true",
-                   help="сверить векторы с Ollama (OLLAMA_URL, OLLAMA_API, EMBED_MODEL из .env)")
     p.add_argument("--compare-index", type=int, default=0, metavar="N",
                    help="сверить с векторами в Qdrant: N кусков на источник (QDRANT_URL)")
     p.add_argument("--qdrant-url")
@@ -719,7 +697,8 @@ def main():
     env = load_env()
 
     def get(name, default=None, part=""):
-        """VLLM_<part>_<name>, иначе основной VLLM_<name>, иначе OLLAMA_<name>."""
+        """VLLM_<part>_<name>, иначе основной VLLM_<name>, иначе прежнее имя OLLAMA_<name>
+        (запас для старых .env, как в docker-compose.yml)."""
         if part and env.get(f"VLLM_{part}_{name}") is not None:
             return env[f"VLLM_{part}_{name}"]
         return env.get("VLLM_" + name, env.get("OLLAMA_" + name, default))
@@ -735,7 +714,7 @@ def main():
         except (TypeError, KeyError, IndexError):
             return None
 
-    url = a.url or get("URL")
+    url = a.url or env.get("VLLM_URL")
     if not url:
         print("Нет адреса: VLLM_URL в окружении или .env, или --url", file=sys.stderr)
         return 2
@@ -774,25 +753,13 @@ def main():
 
     e_model = a.embed_model or env.get("VLLM_EMBED_MODEL")
     if e_model:
-        o_native = env.get("OLLAMA_API", "openai").lower() == "native"
-        oc = Client(env["OLLAMA_URL"], env.get("OLLAMA_API_KEY", ""), env.get("OLLAMA_AUTH_HEADER", "Authorization"),
-                    env.get("OLLAMA_AUTH_PREFIX", "Bearer "), a.timeout) if env.get("OLLAMA_URL") else None
-        e_url = a.embed_url or env.get("VLLM_EMBED_URL") or url
-        if e_url == "ollama" and not oc:
-            print("--embed-url ollama: OLLAMA_URL не задан", file=sys.stderr)
-            return 2
-        ec, e_native = (oc, o_native) if e_url == "ollama" else (client(e_url, "EMBED"), False)
-        print(f"\nЭмбеддер: {ec.base}{' (родное API Ollama)' if e_native else ''}  модель={e_model}")
-        ollama = None
-        if a.compare_embed and oc:
-            ollama = (oc, env.get("EMBED_MODEL", "bge-m3"), o_native)
-        elif a.compare_embed:
-            report("Эмбеддер", "WARN", "сверка с Ollama", "OLLAMA_URL не задан")
+        ec = client(a.embed_url or env.get("VLLM_EMBED_URL") or url, "EMBED")
+        print(f"\nЭмбеддер: {ec.base}  модель={e_model}")
         qdrant = None
         if a.compare_index:
             qdrant = Client(a.qdrant_url or env.get("QDRANT_URL", "http://localhost:6333"),
                             env.get("QDRANT_API_KEY", ""), "api-key", "", a.timeout)
-        check_embed(ec, e_model, ollama, qdrant, a.compare_index, int(env.get("KB_EMBED_MAX_CHARS", "3000")), e_native)
+        check_embed(ec, e_model, qdrant, a.compare_index, int(env.get("KB_EMBED_MAX_CHARS", "3000")))
 
     print("\nИтог:")
     failed = False

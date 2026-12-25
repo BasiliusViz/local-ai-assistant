@@ -137,5 +137,5 @@ if ! docker compose exec -T kb python -m kb.code_index /cb --collection code_cb 
 fi
 
 echo
-echo "Готово: в Continue «посмотри в релизе, где …» и «кто в релизе вызывает …»."
+echo "Готово: в OpenCode «посмотри в релизе, где …» и «кто в релизе вызывает …»."
 exit "${rc:-0}"

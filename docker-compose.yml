@@ -1,12 +1,12 @@
 ﻿# Локальный ИИ-ассистент в закрытом контуре.
 #
-# Модель (Ollama) здесь НЕ разворачивается: она живёт на отдельной машине,
-# её адрес задаётся в OLLAMA_URL. Этому стеку GPU не нужен - qdrant, kb и
+# Модель и эмбеддер (vLLM) здесь НЕ разворачиваются: они живут на отдельных машинах,
+# адреса — VLLM_URL и VLLM_EMBED_URL в .env. Этому стеку GPU не нужен - qdrant, kb и
 # code-graph считают на процессоре.
 #
-# Все пути и порты - через переменные из .env, поэтому стек одинаково едет
-# на Windows (D:\...) и на Linux (/srv/local-ai/...). Значения по умолчанию
-# рассчитаны на Linux; для Windows задайте пути в .env.
+# Все пути и порты - через переменные из .env. Этот файл, .env и data/ лежат в корне
+# проекта намеренно: пути к данным считаются отсюда. Уедет файл - контейнеры
+# поднимутся с пустой базой.
 #
 #   docker compose up -d                     поднять
 
@@ -58,17 +58,21 @@ services:
       - KB_CODE_BUDGET_CHARS=${KB_CODE_BUDGET_CHARS:-6000}
       - KB_EMBED_MAX_CHARS=${KB_EMBED_MAX_CHARS:-3000}
       - KB_EMBED_MODEL=${VLLM_EMBED_MODEL:-bge-m3}
-      # Эмбеддер. Ollama отключена 23.12.2026, старое имя переменных осталось
-      # только в коде kb. Поля .env — те же, что читает server/checks/check_vllm.py:
-      # VLLM_EMBED_*, а чего там нет — берётся из VLLM_*
-      - KB_OLLAMA_URL=${VLLM_EMBED_URL:-}
-      - KB_OLLAMA_API_KEY=${VLLM_EMBED_API_KEY-${VLLM_API_KEY-${OLLAMA_API_KEY-}}}
-      - KB_OLLAMA_AUTH_HEADER=${VLLM_EMBED_AUTH_HEADER-${VLLM_AUTH_HEADER-${OLLAMA_AUTH_HEADER-Authorization}}}
+      # Эмбеддер (vLLM). Поля .env те же, что читает server/checks/check_vllm.py: VLLM_EMBED_*,
+      # а чего там нет — берётся из VLLM_*. OLLAMA_* — запас для старых .env
+      - KB_EMBED_URL=${VLLM_EMBED_URL:-}
+      - KB_EMBED_API_KEY=${VLLM_EMBED_API_KEY-${VLLM_API_KEY-${OLLAMA_API_KEY-}}}
+      - KB_EMBED_AUTH_HEADER=${VLLM_EMBED_AUTH_HEADER-${VLLM_AUTH_HEADER-${OLLAMA_AUTH_HEADER-Authorization}}}
       # Без двоеточия: ${VAR-default} оставляет ПУСТОЕ значение пустым, а
       # ${VAR:-default} подменило бы его на Bearer. Для шлюзов с x-api-key
       # префикс должен быть пустым, иначе уходит "x-api-key: Bearer <ключ>"
-      - KB_OLLAMA_AUTH_PREFIX=${VLLM_EMBED_AUTH_PREFIX-${VLLM_AUTH_PREFIX-${OLLAMA_AUTH_PREFIX-Bearer }}}
-      - KB_OLLAMA_API=openai
+      - KB_EMBED_AUTH_PREFIX=${VLLM_EMBED_AUTH_PREFIX-${VLLM_AUTH_PREFIX-${OLLAMA_AUTH_PREFIX-Bearer }}}
+      # Модель (vLLM) — только для предложений в отчёте: kb.report --advice
+      - KB_LLM_URL=${VLLM_URL:-}
+      - KB_LLM_MODEL=${VLLM_MODEL:-}
+      - KB_LLM_API_KEY=${VLLM_API_KEY-${OLLAMA_API_KEY-}}
+      - KB_LLM_AUTH_HEADER=${VLLM_AUTH_HEADER-${OLLAMA_AUTH_HEADER-Authorization}}
+      - KB_LLM_AUTH_PREFIX=${VLLM_AUTH_PREFIX-${OLLAMA_AUTH_PREFIX-Bearer }}
       # Выгрузка Confluence запускается в этом же контейнере:
       #   docker compose exec kb python confluence/sync.py --check
       - CONFLUENCE_URL=${CONFLUENCE_URL:-}
@@ -109,13 +113,12 @@ services:
       - DOJO_INDEX_STATUS=${DOJO_INDEX_STATUS:-}
     # host.docker.internal (модель на этой же машине) сам по себе есть только
     # в Docker Desktop. На Linux с обычным Docker Engine имя не резолвится, и
-    # kb молча теряет доступ к модели — при том что с самого
-    # хоста она видна.
+    # kb молча теряет доступ к модели — при том что с самого хоста она видна.
     # host-gateway закрывает эту разницу; в Docker Desktop строка безвредна
     extra_hosts:
       - "host.docker.internal:host-gateway"
     depends_on:
-      # Только Qdrant: Ollama обычно внешняя, и ждать её контейнер бессмысленно
+      # Только Qdrant: модель и эмбеддер — на других машинах
       - qdrant
 
   # Уязвимости DefectDojo: MCP на :8012. Образ тот же, что у kb, отличается
@@ -144,11 +147,10 @@ services:
       - KB_EMBED_MODEL=${VLLM_EMBED_MODEL:-bge-m3}
       - KB_MIN_SCORE=${KB_MIN_SCORE:-0.48}
       - KB_CODE_BUDGET_CHARS=${KB_CODE_BUDGET_CHARS:-6000}
-      - KB_OLLAMA_URL=${VLLM_EMBED_URL:-}
-      - KB_OLLAMA_API_KEY=${VLLM_EMBED_API_KEY-${VLLM_API_KEY-${OLLAMA_API_KEY-}}}
-      - KB_OLLAMA_AUTH_HEADER=${VLLM_EMBED_AUTH_HEADER-${VLLM_AUTH_HEADER-${OLLAMA_AUTH_HEADER-Authorization}}}
-      - KB_OLLAMA_AUTH_PREFIX=${VLLM_EMBED_AUTH_PREFIX-${VLLM_AUTH_PREFIX-${OLLAMA_AUTH_PREFIX-Bearer }}}
-      - KB_OLLAMA_API=openai
+      - KB_EMBED_URL=${VLLM_EMBED_URL:-}
+      - KB_EMBED_API_KEY=${VLLM_EMBED_API_KEY-${VLLM_API_KEY-${OLLAMA_API_KEY-}}}
+      - KB_EMBED_AUTH_HEADER=${VLLM_EMBED_AUTH_HEADER-${VLLM_AUTH_HEADER-${OLLAMA_AUTH_HEADER-Authorization}}}
+      - KB_EMBED_AUTH_PREFIX=${VLLM_EMBED_AUTH_PREFIX-${VLLM_AUTH_PREFIX-${OLLAMA_AUTH_PREFIX-Bearer }}}
       # Адрес нужен и здесь: из него собираются ссылки на находки в ответах
       - DOJO_URL=${DOJO_URL:-}
       - DOJO_TOKEN=${DOJO_TOKEN:-}

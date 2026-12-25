@@ -81,10 +81,10 @@ ss -ltn | grep -E ':(6333|6334|8010|8011|8012|8013|8081) '
 ## 1в.1. Настройки
 
 ```bash
-cd server
+cd server/gate
 cp -n .env.example .env && chmod 600 .env
 for n in MCP_TOKEN MCP_TOKEN_DOJO; do sed -i "s/^$n=$/$n=$(openssl rand -hex 32)/" .env; done
-IMG=$(sed -n 's/^WEBUI_TLS_IMAGE=//p' ../.env)
+IMG=$(sed -n 's/^WEBUI_TLS_IMAGE=//p' ../../.env)
 [ -n "$IMG" ] && sed -i "s|^GATE_IMAGE=$|GATE_IMAGE=$IMG|" .env
 docker network ls | grep _default
 grep -E '^(OLD_NETWORK|GATE_IMAGE|GATE_PORT)=' .env
@@ -107,7 +107,7 @@ docker compose ps
 ## 1в.3. Проверка на сервере
 
 ```bash
-bash gate/check-gate.sh
+bash check-gate.sh
 ```
 
 Ждём 10 плюсов и «Всё хорошо». `502` — этот контейнер выключен или сеть не та; остальные

@@ -1,4 +1,5 @@
 import json
+import os
 import tempfile
 import unittest
 import unittest.mock
@@ -143,6 +144,29 @@ class TestSummarize(unittest.TestCase):
             self.assertEqual(S.main(["prepare", t, "--repo", "svc", "--env", str(Path(t) / "none")]), 0)
             files = list((Path(t) / ".summaries" / "_prep" / "svc").glob("*.txt"))
             self.assertTrue(files)
+
+
+class VllmModel(unittest.TestCase):
+    """Адрес и ключ берутся из VLLM_*, модель — первая из /v1/models."""
+
+    def test_settings_and_request(self):
+        sent = []
+
+        def call(model, path, body=None):
+            sent.append((model.url + path, body))
+            return {"data": [{"id": "qwen4:35b"}]} if body is None else {"choices": [{"message": {"content": "да"}}]}
+
+        env = {"VLLM_URL": "http://llm:8000/", "VLLM_API_KEY": "k", "VLLM_AUTH_HEADER": "x-api-key", "VLLM_AUTH_PREFIX": ""}
+        with unittest.mock.patch.dict(os.environ, env, clear=True), unittest.mock.patch.object(S.Model, "_call", call):
+            m = S.Model(5)
+            self.assertEqual(m.chat("вопрос", True), "да")
+        self.assertEqual(m.headers["x-api-key"], "k")
+        self.assertEqual([u for u, _ in sent], ["http://llm:8000/v1/models", "http://llm:8000/v1/chat/completions"])
+        self.assertEqual(sent[1][1]["model"], "qwen4:35b")
+
+    def test_no_address(self):
+        with unittest.mock.patch.dict(os.environ, {}, clear=True), self.assertRaises(SystemExit):
+            S.Model(5)
 
 
 if __name__ == "__main__":

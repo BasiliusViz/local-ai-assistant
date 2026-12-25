@@ -489,7 +489,7 @@ def jira_search(
 
     detailed = response_format == "detailed"
     # Ответ ужимается тем же бюджетом, что и у jira_query: иначе вместе с
-    # правилами и описаниями инструментов он не влезает в окно Continue
+    # правилами и описаниями инструментов он не влезает в окно модели
     # Все найденные одной ссылкой в Jira. Место под неё вычитаем из бюджета
     base = jira_live._base_url([{"url": i.url} for i in issues])
     link = jira_live.keys_link(base, [i.key for i in issues]) if len(issues) > 1 else ""
@@ -640,7 +640,7 @@ def main() -> None:
         log.info("Живая Jira (jira_query): %s", ", ".join(jira_live.projects()))
     log.info("MCP streamable-http на http://%s:%s/mcp", HOST, PORT)
     # stateless_http: без него сервер выдаёт session-id и требует его в каждом
-    # запросе, а Continue его не сохраняет — отсюда "Session not found" после
+    # запросе, а клиент может его не сохранить — отсюда "Session not found" после
     # любого перезапуска сервера. Поиск и так не имеет состояния между вызовами.
     # json_response: обычный JSON вместо потока SSE, клиенты переваривают надёжнее.
     mcp.run(

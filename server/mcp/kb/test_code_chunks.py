@@ -3,7 +3,7 @@
 На сервере, после пересборки kb:
     docker compose exec kb python -m kb.test_code_chunks
 
-Qdrant, Ollama и сеть не нужны. Если что-то упало — пришлите вывод целиком.
+Qdrant, эмбеддер и сеть не нужны. Если что-то упало — пришлите вывод целиком.
 """
 
 from __future__ import annotations

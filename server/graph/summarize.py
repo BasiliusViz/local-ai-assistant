@@ -4,8 +4,8 @@
     python summarize.py run     [<каталог с клонами>] --repo svc   # пробный прогон на одном
     python summarize.py run                                         # все репозитории
 
-Каталог по умолчанию — CODE_DIR. Модель — GEN_MODEL на OLLAMA_URL (ключ и заголовок —
-как у kb: OLLAMA_API_KEY, OLLAMA_AUTH_HEADER, OLLAMA_AUTH_PREFIX, OLLAMA_API=native|openai).
+Каталог по умолчанию — CODE_DIR. Модель — VLLM_MODEL на VLLM_URL (пусто — первая из
+/v1/models), ключ и заголовок — VLLM_API_KEY, VLLM_AUTH_HEADER, VLLM_AUTH_PREFIX.
 Переменные берутся из окружения, недостающие — из .env рядом с репозиторием (--env).
 
 Что видит модель:
@@ -265,38 +265,37 @@ def load_env(path: Path) -> None:
 
 
 class Model:
-    def __init__(self, num_ctx: int, timeout: float):
-        e = os.environ.get
-        self.url = e("OLLAMA_URL", "http://localhost:11434/v1").rstrip("/")
-        self.api = e("OLLAMA_API", "openai").strip().lower()
-        self.model = e("GEN_MODEL", "qwen3:8b")
+    """Модель в vLLM через OpenAI-совместимый /v1."""
+
+    def __init__(self, timeout: float):
+        def e(name: str, default: str = "") -> str:
+            # OLLAMA_* — прежние имена в старых .env, те же запасные, что в docker-compose.yml
+            return os.environ.get(f"VLLM_{name}", os.environ.get(f"OLLAMA_{name}", default))
+
+        url = os.environ.get("VLLM_URL", "").strip().rstrip("/")
+        if not url:
+            raise SystemExit("Адрес модели не задан: впишите VLLM_URL в .env")
+        self.url = url if url.endswith("/v1") else url + "/v1"
+        self.timeout = timeout
         self.headers = {"Content-Type": "application/json"}
-        key = e("OLLAMA_API_KEY", "")
+        key = e("API_KEY").strip()
         if key:
-            prefix = os.environ["OLLAMA_AUTH_PREFIX"] if "OLLAMA_AUTH_PREFIX" in os.environ else "Bearer "
-            self.headers[e("OLLAMA_AUTH_HEADER", "Authorization").strip()] = prefix + key
-        self.num_ctx, self.timeout = num_ctx, timeout
+            self.headers[e("AUTH_HEADER", "Authorization").strip()] = e("AUTH_PREFIX", "Bearer ") + key
         self.fails = 0          # отказов подряд
+        self.model = os.environ.get("VLLM_MODEL", "").strip() or self._call("/models")["data"][0]["id"]
+
+    def _call(self, path: str, body: dict | None = None) -> dict:
+        data = json.dumps(body).encode() if body is not None else None
+        req = urllib.request.Request(self.url + path, data, self.headers)
+        with urllib.request.urlopen(req, timeout=self.timeout) as r:
+            return json.load(r)
 
     def chat(self, prompt: str, as_json: bool) -> str:
-        msgs = [{"role": "user", "content": prompt}]
-        if self.api == "native":
-            base = self.url[:-3] if self.url.endswith("/v1") else self.url
-            url = base.rstrip("/") + "/api/chat"
-            # num_ctx обязателен: по умолчанию 4096, вход папки — до --max-ktok тысяч
-            body = {"model": self.model, "messages": msgs, "stream": False, "think": False,
-                    "options": {"temperature": 0, "num_ctx": self.num_ctx}}
-            if as_json:
-                body["format"] = "json"
-        else:
-            url = self.url + "/chat/completions"
-            body = {"model": self.model, "messages": msgs, "temperature": 0, "reasoning_effort": "none"}
-            if as_json:
-                body["response_format"] = {"type": "json_object"}
-        req = urllib.request.Request(url, json.dumps(body).encode(), self.headers)
-        with urllib.request.urlopen(req, timeout=self.timeout) as r:
-            p = json.load(r)
-        return p["message"]["content"] if self.api == "native" else p["choices"][0]["message"]["content"]
+        body = {"model": self.model, "messages": [{"role": "user", "content": prompt}], "temperature": 0,
+                "chat_template_kwargs": {"enable_thinking": False}}
+        if as_json:
+            body["response_format"] = {"type": "json_object"}
+        return self._call("/chat/completions", body)["choices"][0]["message"]["content"]
 
 
 def parse_folder(raw: str) -> dict:
@@ -459,7 +458,6 @@ def main(argv: list[str] | None = None) -> int:
                     help="папка с входом меньше стольких тыс. токенов сливается в родительскую; 0 — пересказ на каждую папку с файлами (по умолчанию)")
     ap.add_argument("--small", type=int, default=8000, help="файл до стольких байт — целиком (8000)")
     ap.add_argument("--max-ktok", type=float, default=24, help="вход одного вызова, тыс. токенов (24)")
-    ap.add_argument("--num-ctx", type=int, default=32768, help="окно модели при OLLAMA_API=native")
     ap.add_argument("--timeout", type=float, default=600, help="секунд на вызов")
     ap.add_argument("--env", type=Path, default=Path(__file__).resolve().parents[2] / ".env")
     a = ap.parse_args(argv)
@@ -487,9 +485,12 @@ def main(argv: list[str] | None = None) -> int:
         tmp.write_text(json.dumps(state, ensure_ascii=False, indent=1), encoding="utf-8")
         tmp.replace(state_path)
 
-    model = Model(a.num_ctx, a.timeout) if a.cmd == "run" else None
+    try:
+        model = Model(a.timeout) if a.cmd == "run" else None
+    except MODEL_ERRORS as e:
+        ap.exit(1, f"Модель не отвечает: {e}\n")
     if model:
-        print(f"Модель {model.model} на {model.url} ({model.api})")
+        print(f"Модель {model.model} на {model.url}")
     total = {"calls": 0, "reused": 0, "secs": []}
     code = 0
     for i, repo in enumerate(jenkins_first(repos, root), 1):

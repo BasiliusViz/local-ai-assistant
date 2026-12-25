@@ -150,7 +150,7 @@ for f in /etc/systemd/system/docker.service.d/*.conf "$HOME/.docker/config.json"
     grep -iE 'proxy|registry-mirrors|index-url|https?://' "$f" 2>/dev/null \
         | sed 's/:[^:@/]*@/:***@/' | sed "s|^|  $f: |"
 done
-[ -r .env ] && grep -E '^(PIP_INDEX_URL|OLLAMA_URL|CONFLUENCE_URL|JIRA_URL|DOJO_URL)=' .env \
+[ -r .env ] && grep -E '^(PIP_INDEX_URL|VLLM_URL|VLLM_EMBED_URL|CONFLUENCE_URL|JIRA_URL|DOJO_URL)=' .env \
     | sed 's/^/  .env: /'
 
 echo

@@ -68,7 +68,7 @@ class CodeHit:
 FULL_TOP = 2
 PREVIEW_CHARS = 600
 # 6000, а не больше: ответ инструмента, правила и описания всех инструментов
-# MCP ложатся в один контекст модели, и при contextLength 8-16K в Continue
+# MCP ложатся в один контекст модели, и при окне 8-16K
 # 9000 символов кода уже давали «message exceeds context limit». С большим
 # контекстом (32K) можно поднять в .env
 BUDGET_CHARS = int(os.getenv("KB_CODE_BUDGET_CHARS", "6000"))
