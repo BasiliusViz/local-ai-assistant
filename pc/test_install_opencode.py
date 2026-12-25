@@ -16,7 +16,6 @@ SAMPLES = [HERE / "opencode.example.jsonc", HERE / "package" / "opencode.example
 REAL = {
     "kb": ["kb_search", "code_search", "cb_search", "jira_search", "jira_query"],
     "code-graph": ["query_graph", "get_node", "get_neighbors", "shortest_path", "god_nodes"],
-    "cb-graph": ["cb_repos", "cb_get_neighbors", "cb_shortest_path"],
     "dojo": ["dojo_findings", "dojo_engagements", "dojo_compare", "dojo_release_notes"],
 }
 
@@ -25,17 +24,17 @@ REAL = {
 @pytest.mark.parametrize("eol", ["\n", "\r\n"])
 def test_adds_and_removes_without_trace(path, eol):
     old = path.read_text(encoding="utf-8").replace("\n", eol)
-    new = m.new_config(old, "srv", ["kb", "cb-graph"])
+    new = m.new_config(old, "srv", ["kb", "code-graph"])
     before, after = m.parse(old), m.parse(new)
     assert after["mcp"]["jira"] == before["mcp"]["jira"]
     assert after["mcp"]["kb"]["url"] == "http://srv:8010/mcp"
-    assert set(after["mcp"]) == {"jira", "kb", "cb-graph"}
+    assert set(after["mcp"]) == {"jira", "kb", "code-graph"}
     # Наши запреты последние: в правах побеждает последнее подошедшее правило
     keys = list(after["permission"])
     assert keys[: len(before["permission"])] == list(before["permission"])
-    assert keys[-4:] == ["kb_*", "code-graph_*", "cb-graph_*", "dojo_*"]
+    assert keys[-3:] == ["kb_*", "code-graph_*", "dojo_*"]
     assert m.strip_ours(new) == old
-    assert m.new_config(new, "srv", ["kb", "cb-graph"]) == new
+    assert m.new_config(new, "srv", ["kb", "code-graph"]) == new
 
 
 @pytest.mark.parametrize(
@@ -123,11 +122,11 @@ class Mcp(BaseHTTPRequestHandler):
 
 @pytest.fixture
 def home(tmp_path, monkeypatch):
-    """Конфиг из образца и живые kb, code-graph, dojo; cb-graph молчит."""
+    """Конфиг из образца и живые kb и dojo; code-graph молчит."""
     config = tmp_path / "opencode.jsonc"
     config.write_bytes(SAMPLES[0].read_bytes())
-    running, ports = [], {"cb-graph": 1}
-    for name in ("kb", "code-graph", "dojo"):
+    running, ports = [], {"code-graph": 1}
+    for name in ("kb", "dojo"):
         server = ThreadingHTTPServer(("127.0.0.1", 0), Mcp)
         server.tools = REAL[name]
         threading.Thread(target=server.serve_forever, daemon=True).start()
@@ -160,7 +159,7 @@ def test_install_update_remove(home, capsys):
     assert home.read_bytes() == original and docs.read_text(encoding="utf-8") == "чужой"
     docs.write_text(m.OURS + " прежний", encoding="utf-8")
     assert go("install", home, "--server", "127.0.0.1") == 0
-    assert set(m.parse(m.read(home))["mcp"]) == {"jira", "kb", "code-graph"}
+    assert set(m.parse(m.read(home))["mcp"]) == {"jira", "kb"}
     assert not (home.parent / "agents" / "dojo.md").exists()
     assert "Не подключены" in capsys.readouterr().out
     saved = max((home.parent / "local-ai-backup").iterdir(), key=lambda p: (len(p.name), p.name))
@@ -174,6 +173,15 @@ def test_install_update_remove(home, capsys):
     assert go("remove", home) == 0
     assert home.read_bytes() == original
     assert [p.name for p in (home.parent / "agents").iterdir()] == ["mine.md"]
+
+
+def test_retired_skill_is_cleaned_up(home):
+    skill = home.parent / "skills" / "cb-ladder" / "SKILL.md"
+    skill.parent.mkdir(parents=True)
+    skill.write_text("чужой", encoding="utf-8")
+    assert go("install", home, "--server", "127.0.0.1") == 0 and skill.exists()
+    skill.write_text(m.OURS, encoding="utf-8")
+    assert go("install", home, "--server", "127.0.0.1") == 0 and not skill.parent.exists()
 
 
 def test_dead_server_changes_nothing(home, monkeypatch):

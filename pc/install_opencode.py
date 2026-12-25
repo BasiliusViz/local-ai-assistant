@@ -34,9 +34,11 @@ END = "// <<< LOCAL-AI"
 # Есть в каждом нашем файле: по ней отличаем их от чужих с тем же именем
 OURS = "# LOCAL-AI: ставит install_opencode.py"
 # имя в конфиге: порт. От имени зависят имена инструментов в agents/*.md
-PORTS = {"kb": 8010, "code-graph": 8011, "cb-graph": 8013, "dojo": 8012}
+PORTS = {"kb": 8010, "code-graph": 8011, "dojo": 8012}
 AGENTS = ("docs", "code", "jira-search", "analyst", "dojo")
-SKILLS = ("cb-ladder", "task-plan")
+SKILLS = ("task-plan",)
+# Ставили раньше, больше не нужно: при установке и удалении убираем за собой
+RETIRED = ("skills/cb-ladder/SKILL.md",)
 
 
 class Stop(Exception):
@@ -261,6 +263,15 @@ def is_ours(path: Path) -> bool:
     return OURS in path.read_text(encoding="utf-8", errors="replace")
 
 
+def drop_retired(folder: Path) -> None:
+    for name in RETIRED:
+        path = folder / name
+        if path.is_file() and is_ours(path):
+            path.unlink()
+            if not any(path.parent.iterdir()):
+                path.parent.rmdir()
+
+
 def backup(folder: Path, config: Path) -> Path:
     base = folder / "local-ai-backup" / time.strftime("%Y%m%d-%H%M%S")
     home, n = base, 1
@@ -321,6 +332,7 @@ def run(args: argparse.Namespace) -> int:
         for _, path in targets(folder):
             if path.is_file() and is_ours(path):
                 path.unlink()
+        drop_retired(folder)
         print(f"Убрано. Копия: {home}\nПерезапустите OpenCode.")
         return 0
 
@@ -350,6 +362,7 @@ def run(args: argparse.Namespace) -> int:
             continue
         path.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(source, path)
+    drop_retired(folder)
     write_config(config, text)
     print(f"Поставлено: {', '.join(a for a in AGENTS if a + '.md' not in skip)}. Копия прежнего: {home}")
     missing = [n for n in names if n not in alive]

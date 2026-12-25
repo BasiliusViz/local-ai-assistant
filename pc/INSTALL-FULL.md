@@ -59,7 +59,6 @@ OpenCode и Python 3.
 | `ИЗ-VAULT-КЛЮЧ-МОДЕЛИ`, в двух местах | ключ модели |
 | `ИЗ-VAULT-URL-MCP-KB` | адрес поиска по документам и коду, порт 8010 |
 | `ИЗ-VAULT-URL-MCP-CODE-GRAPH` | адрес графа кода, порт 8011 |
-| `ИЗ-VAULT-URL-MCP-CB-GRAPH` | адрес графа релиза, порт 8013 |
 
 Имя модели `qwen4:35b` уже вписано, менять не нужно.
 
@@ -102,7 +101,6 @@ OpenCode и Python 3.
     "jira_jira_issue_edit": "ask",
     "kb_*": "deny",
     "code-graph_*": "deny",
-    "cb-graph_*": "deny",
     "dojo_*": "deny"
   },
   "mcp": {
@@ -117,14 +115,6 @@ OpenCode и Python 3.
     "code-graph": {
       "type": "remote",
       "url": "ИЗ-VAULT-URL-MCP-CODE-GRAPH",
-      "oauth": false,
-      "enabled": true,
-      "timeout": 120000,
-      "codemode": false
-    },
-    "cb-graph": {
-      "type": "remote",
-      "url": "ИЗ-VAULT-URL-MCP-CB-GRAPH",
       "oauth": false,
       "enabled": true,
       "timeout": 120000,
@@ -154,7 +144,7 @@ OpenCode и Python 3.
     },
 ```
 
-**Нет доступа к серверу** — удалить блоки `kb`, `code-graph`, `cb-graph`, а шаг 3 пропустить. Jira будет работать.
+**Нет доступа к серверу** — удалить блоки `kb` и `code-graph`, а шаг 3 пропустить. Jira будет работать.
 
 **Свой `opencode.jsonc` уже есть** — модель не менять, перенести к себе содержимое `permission` и `mcp`.
 
@@ -213,7 +203,7 @@ Jira отвечает, ждём список своих задач:
 py -3 C:\Tools\local-ai\pc\jira\jira_comment_mcp.py --my
 ```
 
-Сервер виден, ждём `TcpTestSucceeded : True`. Другие порты: 8011, 8013, для AppSec 8012:
+Сервер виден, ждём `TcpTestSucceeded : True`. Другие порты: 8011, для AppSec 8012:
 
 ```powershell
 Test-NetConnection АДРЕС-СЕРВЕРА -Port 8010

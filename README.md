@@ -45,7 +45,7 @@ py -3 pc/install_opencode.py install --server server.company.local
  │  ├ основной агент                │  по    │                   задачи Jira      │
  │  ├ субагенты docs, code,         │ ─────> │ code-graph :8011  граф кода        │
  │  │  jira-search, analyst, dojo   │  HTTP  │ dojo :8012        уязвимости       │
- │  └ скиллы cb-ladder, task-plan   │        │ cb-graph :8013    граф релиза      │
+ │  └ скилл task-plan               │        │ cb-graph :8013    не используется  │
  │                                  │        │        │                           │
  │ MCP Jira (свой токен, запись     │        │        v                           │
  │  только через «черновик -> да»)  │        │ Qdrant :6333      векторная база   │
@@ -138,7 +138,7 @@ py -3 pc/install_opencode.py install --server server.company.local
 **Написано, на рабочих данных ещё не проверено**
 
 - поиск по смыслу в задачах Jira (`jira_search`);
-- поиск по коду большого релиза и карточки его репозиториев;
+- поиск по коду большого релиза: пока отключён, агенты в нём не ищут;
 - сравнение веток в DefectDojo;
 - автоматическая выгрузка кода из Git.
 

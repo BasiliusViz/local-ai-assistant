@@ -79,7 +79,6 @@
     // MCP сервера LOCAL-AI — пока не используем, включить, когда понадобятся:
     // "kb":         { "type": "remote", "url": "http://АДРЕС-СЕРВЕРА:8010/mcp", "enabled": true },
     // "code-graph": { "type": "remote", "url": "http://АДРЕС-СЕРВЕРА:8011/mcp", "enabled": true },
-    // "cb-graph":   { "type": "remote", "url": "http://АДРЕС-СЕРВЕРА:8013/mcp", "enabled": true },
     // // Только для AppSec:
     // "dojo":       { "type": "remote", "url": "http://АДРЕС-СЕРВЕРА:8012/mcp", "enabled": false }
   }
