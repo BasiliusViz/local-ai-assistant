@@ -5,6 +5,35 @@
 коде, задачах и списке уязвимостей и показывает ссылку, откуда взял. Всё работает на своих
 машинах: ни вопросы, ни документы не уходят в интернет.
 
+## Быстрый старт
+
+Нужны [OpenCode](https://opencode.ai/download) 2.x, Python 3 и git. Сервер уже работает, его адрес
+вместо `server.company.local` дадут в команде.
+
+**1. Скачать проект**
+
+```powershell
+git clone АДРЕС-РЕПОЗИТОРИЯ C:\Tools\local-ai; cd C:\Tools\local-ai
+```
+
+**2. Поправить конфиг OpenCode.** Взять за основу [pc/opencode.example.jsonc](pc/opencode.example.jsonc),
+положить в `%USERPROFILE%\.config\opencode\opencode.jsonc` и вписать адрес модели, её имя и путь к папке
+проекта. Ключ модели — в переменную среды `LOCALAI_LLM_KEY`.
+
+**3. Добавить свой токен Jira.** Скопировать `pc/jira/jira.env.example` в `pc/jira/jira.env`, вписать
+`JIRA_URL` и `JIRA_TOKEN`.
+
+**4. Поставить агентов и поиск** (OpenCode закрыт; у приложения с окном добавить `--any-version`)
+
+```powershell
+py -3 pc/install_opencode.py install --server server.company.local
+```
+
+Открыть OpenCode и написать `мои задачи`. Готово.
+
+Нужна только Jira — шаг 4 пропустить. Подробно, с командами и частыми ошибками —
+[guides/INSTALL.md](guides/INSTALL.md). Там же — как поставить сервер.
+
 ## Как это устроено
 
 ```
@@ -86,9 +115,8 @@
 
 Что закрыто, а что ещё нет — [guides/SECURITY.md](guides/SECURITY.md).
 
-## С чего начать
+## Куда дальше
 
-- **Поставить с нуля, по шагам** — [guides/INSTALL.md](guides/INSTALL.md): где скачать OpenCode, что куда вписать, сервер.
 - **Пользоваться** — [pc/README.md](pc/README.md): нужен адрес сервера, дальше две команды.
 - **Развернуть** — [server/README.md](server/README.md): Linux, Docker, адреса модели и эмбеддера.
 - **Понять, как сделано, или добавить свой инструмент** — [server/mcp/README.md](server/mcp/README.md).
