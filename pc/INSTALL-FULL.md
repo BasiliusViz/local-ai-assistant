@@ -2,70 +2,43 @@
 
 Чат OpenCode на вашем компьютере: задачи Jira, поиск по документации и коду.
 
-## Где что взять
-
-| Что | Где |
+| Что | Где взять |
 |---|---|
-| Программа OpenCode, версия 2.x | ССЫЛКА-НА-OPENCODE |
+| OpenCode, версия 2.x | ССЫЛКА-НА-OPENCODE |
 | Проект | ССЫЛКА-НА-GITFLIC |
-| Адреса, имя модели, ключ | ССЫЛКА-НА-VAULT |
-| Токен Jira | создаёте сами: Jira → профиль → Personal Access Tokens → Create token |
+| Адреса, имя и ключ модели | ССЫЛКА-НА-VAULT |
+| Токен Jira | свой: Jira → профиль → Personal Access Tokens → Create token |
 
-Что лежит в Vault и куда это вставить:
+## 1. Установить
 
-| Значение из Vault | Куда |
-|---|---|
-| `URL-МОДЕЛИ` | `opencode.jsonc`, строка `baseURL` |
-| `ИМЯ-МОДЕЛИ` | `opencode.jsonc`, в трёх местах |
-| `КЛЮЧ-МОДЕЛИ` | переменная среды `LOCALAI_LLM_KEY`, шаг 4 |
-| `URL-MCP-KB` | `opencode.jsonc`, блок `kb`, и `jira.env` |
-| `URL-MCP-CODE-GRAPH` | `opencode.jsonc`, блок `code-graph` |
-| `URL-MCP-CB-GRAPH` | `opencode.jsonc`, блок `cb-graph` |
-| `URL-MCP-DOJO` | только AppSec: `opencode.jsonc`, блок `dojo` |
+OpenCode и Python 3.
 
-## Шаг 1. Установить программы
+## 2. Скачать проект
 
-Поставить OpenCode и Python 3. Пакеты Python не нужны.
+Распаковать так, чтобы получилась папка `C:\Tools\local-ai\pc`.
 
-## Шаг 2. Скачать проект
+## 3. Перенести папки
 
-Скачать архивом и распаковать так, чтобы получилась папка `C:\Tools\local-ai\pc`. Или через git:
-
-```powershell
-git clone ССЫЛКА-НА-GITFLIC C:\Tools\local-ai
-```
-
-## Шаг 3. Перенести папки
-
-Открыть папку `C:\Tools\local-ai\pc` и скопировать из неё `agents` и `skills` в папку OpenCode:
+Из `C:\Tools\local-ai\pc` скопировать `agents` и `skills` в папку OpenCode (нет её — создать):
 
 ```text
 C:\Users\ВАШ-ЛОГИН\.config\opencode
 ```
 
-Нет такой папки — создать. Должно получиться:
+Файл `agents\dojo.md` нужен только AppSec, остальные его удаляют.
 
-```text
-.config\opencode\agents\docs.md, code.md, ...
-.config\opencode\skills\cb-ladder, task-plan
-.config\opencode\opencode.jsonc      <- шаг 5
-```
+## 4. Прописать конфиг
 
-Файл `agents\dojo.md` — агент по уязвимостям DefectDojo. Он нужен только AppSec, остальные его удаляют.
+В той же папке создать файл `opencode.jsonc`, вставить текст ниже и заменить:
 
-## Шаг 4. Вписать ключ модели
-
-Пуск → «Изменение переменных среды текущего пользователя» → «Создать»:
-
-| Поле | Значение |
+| Что заменить | На что |
 |---|---|
-| Имя | `LOCALAI_LLM_KEY` |
-| Значение | `КЛЮЧ-МОДЕЛИ` из Vault |
+| `URL-МОДЕЛИ`, `ИМЯ-МОДЕЛИ`, `КЛЮЧ-МОДЕЛИ` | из Vault |
+| `URL-MCP-KB`, `URL-MCP-CODE-GRAPH`, `URL-MCP-CB-GRAPH` | из Vault |
+| `МОЙ-ТОКЕН-JIRA` | свой токен Jira |
+| `КЛЮЧИ-ПРОЕКТОВ` | проекты Jira, куда можно писать: `DEMO,TEST` |
 
-## Шаг 5. Вписать адреса в opencode.jsonc
-
-Создать в папке OpenCode файл `opencode.jsonc`, вставить текст целиком и заменить `URL-…` и
-`ИМЯ-МОДЕЛИ` значениями из Vault:
+В Блокноте удобнее через Ctrl+H → «Заменить все».
 
 ```json
 {
@@ -78,8 +51,8 @@ C:\Users\ВАШ-ЛОГИН\.config\opencode
       "name": "LOCAL-AI",
       "options": {
         "baseURL": "URL-МОДЕЛИ",
-        "apiKey": "{env:LOCALAI_LLM_KEY}",
-        "headers": { "x-api-key": "{env:LOCALAI_LLM_KEY}" }
+        "apiKey": "КЛЮЧ-МОДЕЛИ",
+        "headers": { "x-api-key": "КЛЮЧ-МОДЕЛИ" }
       },
       "models": {
         "ИМЯ-МОДЕЛИ": {
@@ -135,6 +108,12 @@ C:\Users\ВАШ-ЛОГИН\.config\opencode
     "jira": {
       "type": "local",
       "command": ["py", "-3", "C:/Tools/local-ai/pc/jira/jira_comment_mcp.py"],
+      "environment": {
+        "JIRA_URL": "АДРЕС-JIRA",
+        "JIRA_TOKEN": "МОЙ-ТОКЕН-JIRA",
+        "KB_URL": "URL-MCP-KB",
+        "JIRA_WRITE_PROJECTS": "КЛЮЧИ-ПРОЕКТОВ"
+      },
       "enabled": true,
       "timeout": 180000,
       "codemode": false
@@ -143,14 +122,7 @@ C:\Users\ВАШ-ЛОГИН\.config\opencode
 }
 ```
 
-- Строки `jira_jira_…` не удалять: без них OpenCode может писать в Jira без вопроса.
-- Строки `kb_*`, `code-graph_*` со словом `deny` — так и надо: поиском пользуются агенты, у них
-  своё разрешение.
-- **Нет доступа к серверу:** удалить блоки `kb`, `code-graph`, `cb-graph` и папки из шага 3 не
-  копировать. Jira будет работать.
-- **Свой `opencode.jsonc` уже есть:** модель не менять, перенести к себе содержимое `permission` и `mcp`.
-
-**Только AppSec — уязвимости DefectDojo.** Вставить этот блок в `mcp` перед строкой `"jira": {`:
+**Только AppSec** — вставить ещё этот блок перед строкой `"jira": {`, адрес `URL-MCP-DOJO` из Vault:
 
 ```json
     "dojo": {
@@ -163,40 +135,32 @@ C:\Users\ВАШ-ЛОГИН\.config\opencode
     },
 ```
 
-## Шаг 6. Вписать токен Jira
+**Нет доступа к серверу** — удалить блоки `kb`, `code-graph`, `cb-graph` и строку `KB_URL`, папки из
+шага 3 не копировать. Jira будет работать.
 
-В папке `C:\Tools\local-ai\pc\jira` скопировать `jira.env.example`, назвать копию `jira.env` и
-заменить её текст:
+**Свой `opencode.jsonc` уже есть** — модель не менять, перенести к себе содержимое `permission` и `mcp`.
 
-```text
-JIRA_URL=АДРЕС-JIRA
-JIRA_TOKEN=
-JIRA_WRITE_PROJECTS=КЛЮЧИ-ПРОЕКТОВ
-KB_URL=URL-MCP-KB
-```
+В файле теперь ваш токен: никому его не отправлять. Строки `jira_jira_…` не удалять: они заставляют
+OpenCode спрашивать перед записью в Jira.
 
-После `JIRA_TOKEN=` вставить свой токен. `КЛЮЧИ-ПРОЕКТОВ` — куда можно писать, через запятую: `DEMO,TEST`. Нет доступа к серверу — строку
-`KB_URL` убрать. Токен личный, никому его не отправлять.
+## 5. Запустить
 
-## Шаг 7. Запустить
-
-Полностью закрыть OpenCode, открыть и написать в чат `мои задачи`. Готово.
-
-На запрос разрешения отвечать **Allow once**, не Allow always.
+Полностью закрыть OpenCode, открыть и написать `мои задачи`. На запрос разрешения отвечать
+**Allow once**.
 
 # Если что-то не работает
 
 | Что видно | Что сделать |
 |---|---|
-| Модель не отвечает | в `URL-МОДЕЛИ` в конце должно быть `/v1`; проверить имя модели и переменную `LOCALAI_LLM_KEY`; перезапустить OpenCode |
-| Не видит Jira | проверить путь в блоке `jira`, косые черты прямые; перезапустить OpenCode, открыть новый чат |
+| Модель не отвечает | в `URL-МОДЕЛИ` в конце должно быть `/v1`; проверить имя и ключ модели |
+| Не видит Jira | проверить Python и путь к `jira_comment_mcp.py`, косые черты прямые; открыть новый чат |
 | `401` от Jira | токен неверный или истёк |
 | `403` от Jira | нет прав на проект |
-| Ошибка SSL от Jira | в `jira.env` добавить `JIRA_CA=C:/путь/корневой-сертификат.pem` |
+| Ошибка SSL от Jira | рядом с `JIRA_URL` добавить `"JIRA_CA": "C:/путь/корневой-сертификат.pem",` |
 | Не ищет по документам и коду | проверить порт, ниже; если открыт — добавить адрес сервера в переменную среды `NO_PROXY` |
-| Не видит агентов | папки `agents` и `skills` должны лежать рядом с `opencode.jsonc`; версия OpenCode должна быть 2.x |
+| Не видит агентов | `agents` и `skills` должны лежать рядом с `opencode.jsonc`; OpenCode должен быть 2.x («О программе») |
 
-## Проверки
+После любой правки конфига полностью перезапустить OpenCode.
 
 Python установлен:
 
@@ -204,16 +168,8 @@ Python установлен:
 py -3 --version
 ```
 
-Jira отвечает, ждём список своих задач:
-
-```powershell
-py -3 C:\Tools\local-ai\pc\jira\jira_comment_mcp.py --my
-```
-
-Сервер виден, ждём `TcpTestSucceeded : True`. Так же проверить порты 8011 и 8013, для AppSec ещё 8012:
+Сервер виден, ждём `TcpTestSucceeded : True`. Другие порты: 8011, 8013, для AppSec 8012:
 
 ```powershell
 Test-NetConnection АДРЕС-СЕРВЕРА -Port 8010
 ```
-
-Версия OpenCode — в приложении, «О программе».

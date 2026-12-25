@@ -82,6 +82,8 @@ ALLOWED = {("server/export/repos/test_sync.py", v)
 EXAMPLES = {"oauth2", "токен", "token", "personal-access-token", "test-token", "ваш-pat-токен", "секрет",
             "токен как есть, со всеми спецсимволами"}
 LINK = re.compile(r"\]\((?!https?://|#|mailto:)([^)\s#]+)(?:#[^)]*)?\)")
+# заглушки в инструкции: человек заменяет их своими значениями
+ALLOWED |= {("pc/INSTALL-FULL.md", v) for v in ("КЛЮЧ-МОДЕЛИ", "МОЙ-ТОКЕН-JIRA")}
 
 
 def tracked(root: Path) -> list[str]:
