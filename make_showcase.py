@@ -40,22 +40,33 @@ KEYS = (
         r"\b(gh[pousr]_[A-Za-z0-9]{20,}|github_pat_\w{20,}|glpat-[\w-]{16,}|xox[abprs]-[\w-]{10,}|"
         r"(?:AKIA|ASIA)[A-Z0-9]{16}|sk-[\w-]{20,}|hf_[A-Za-z0-9]{20,}|ATATT[\w-]{20,}|"
         r"eyJ[\w-]{10,}\.eyJ[\w-]{10,}\.[\w-]+)")),
-    ("логин и пароль в адресе", re.compile(r"https?://[^\s/:@\"'<>]+:(?!(?:ТОКЕН|token)@)[^\s/@\"'<>]+@")),
+    ("доступ в адресе", re.compile(r"\b[a-z][a-z0-9+.-]*://(?!oauth2:(?:ТОКЕН|token)@)[^\s/@\"'`<>{}]+@", re.I)),
     ("длинная случайная строка", re.compile(r"\b[0-9a-f]{32,}\b", re.I)),
 )
-# ИМЯ_TOKEN = значение, "password": "значение"
-ASSIGN = re.compile(
-    r"(?P<name>[\w.-]*(?:token|secret|passw(?:or)?d|pwd|api_?key|пароль|токен))[\"']?\s*[:=]\s*"
-    r"(?P<quote>[\"']?)(?P<value>[A-Za-z0-9_\-+/=.]{12,})(?P=quote)(?=[\s\"',;)}\]]|$)", re.I)
+# "password": "значение", TOKEN = 'значение': в кавычках — от 6 знаков, любых
+SECRET_NAME = r"[\w.-]*(?:token|secret|passw(?:or)?d|pwd|api_?key|пароль|токен)"
+QUOTED = re.compile(SECRET_NAME + r"[\"']?\s*[:=]\s*[rbuf]*(?P<q>[\"'])(?P<value>(?:(?!(?P=q)).){6,})(?P=q)", re.I)
+# ИМЯ_TOKEN=значение, как в .env и в командах: тоже любые знаки до пробела
+ENV_VALUE = re.compile(r"\b(?P<name>[A-Z][A-Z0-9_]*(?:TOKEN|SECRET|PASSWORD|PASSWD|PWD|API_?KEY)\w*)="
+                       r"(?P<value>[^\s\"'`]{4,})")
+# token: значение без кавычек, как в yaml
+BARE = re.compile(SECRET_NAME + r"\s*[:=]\s*(?P<value>[A-Za-z0-9_\-+/=.]{12,})(?=[\s,;)}\]]|$)", re.I)
 BEARER = re.compile(r"\b(?:Bearer|Basic)\s+(?P<value>[A-Za-z0-9_\-+/=.]{16,})")
-IP = re.compile(r"(?<![\w.])\d{1,3}(?:\.\d{1,3}){3}(?![\w.])")
-HOST = re.compile(r"https?://(?:[^\s/@\"'<>]+@)?([A-Za-z0-9.-]+)")
-# Выдуманные адреса из примеров и общедоступные сайты; любой другой — возможно, настоящий сервер компании
-FAKE_HOST = re.compile(r"(^|\.)(local|test|localhost|example\.com|example\.org)$", re.I)
-PUBLIC_HOSTS = {"github.com", "opencode.ai", "deb.debian.org", "atlassian.com", "maven.apache.org", "pypi.org",
-                "bitbucket.company.local.evil.com"}
+IP = re.compile(r"(?<!\d)(?<!\d\.)\d{1,3}(?:\.\d{1,3}){3}(?!\.?\d)")
+HOST = re.compile(r"(?:\b(?:https?|ssh|git|ldaps?|postgres(?:ql)?|redis|amqp)://(?:[^\s/@\"'<>]+@)?|(?<![\w.])git@(?=[\w.-]+:))([\w.-]+)", re.I)
+# Адреса из примеров и тестов, все выдуманные, и общедоступные сайты. Любой другой, даже короткое
+# имя без точки, — возможно, настоящий сервер компании: сборка остановится
+FAKE_HOST = re.compile(r"(^|\.)(company\.local|test|localhost|example\.com|example\.org)$", re.I)
+KNOWN_HOSTS = {
+    "github.com", "opencode.ai", "deb.debian.org", "atlassian.com", "maven.apache.org", "pypi.org",
+    # контейнеры и заглушки в примерах
+    "qdrant", "alert-manager", "host", "llm", "gw", "jev", "wiki", "jira", "dojo", "git", "ci", "srv", "a", "j", "w", "x",
+    "bb.local", "git.local", "jira.local", "dojo.local", "x.local", "elsewhere.local", "jira.corp.local",
+    "bitbucket.company.local.evil.com",
+}
 # Проверено глазами: выдуманные значения в тестах и примерах. (файл, строка-значение)
-ALLOWED = {("server/export/repos/test_sync.py", "https://svc:secret99@")}
+ALLOWED = {("server/export/repos/test_sync.py", v)
+           for v in ("https://svc:secret99@", "ssh://git@", "tok12345", "from_file\\n")}
 LINK = re.compile(r"\]\((?!https?://|#|mailto:)([^)\s#]+)(?:#[^)]*)?\)")
 
 
@@ -70,6 +81,12 @@ def looks_random(value: str) -> bool:
     """Похоже на настоящий ключ: и буквы, и цифры, и мало повторов. my_token_name — нет."""
     return (bool(re.search(r"\d", value)) and bool(re.search(r"[A-Za-z]", value))
             and len(set(value)) >= 9 and not re.fullmatch(r"[a-z_.]+\d{0,3}", value))
+
+
+def is_example(value: str) -> bool:
+    """Не значение, а подсказка или подстановка: ${VAR}, <токен>, {token}, ТОКЕН, personal-access-token."""
+    return bool(re.search(r"\$|<[^>]*>|\{[^}]*\}|\.\.\.|…", value) or re.fullmatch(r"[A-Za-zА-Яа-яЁё _.,:!?()/-]+", value)
+                and not re.search(r"[a-z][A-Z]", value))
 
 
 def masked(value: str) -> str:
@@ -89,14 +106,14 @@ def check_line(name: str, line: str, words: list[str]) -> list[str]:
     bad = []
     for title, rx in KEYS:
         bad += [f"{title}: {masked(m.group())}" for m in rx.finditer(line) if (name, m.group()) not in ALLOWED]
-    for rx in (ASSIGN, BEARER):
-        bad += [f"похоже на ключ: {masked(m['value'])}" for m in rx.finditer(line)
-                if looks_random(m["value"]) and (name, m["value"]) not in ALLOWED]
+    values = [m["value"] for rx in (QUOTED, ENV_VALUE) for m in rx.finditer(line) if not is_example(m["value"])]
+    values += [m["value"] for rx in (BARE, BEARER) for m in rx.finditer(line) if looks_random(m["value"])]
+    bad += [f"похоже на ключ: {masked(v)}" for v in dict.fromkeys(values) if (name, v) not in ALLOWED]
     bad += [f"внутренний адрес: {ip}" for ip in IP.findall(line)
             if private_ip(ip) and (name, ip) not in ALLOWED]
     for host in HOST.findall(line):
         host = host.strip(".").lower()
-        if "." in host and not IP.fullmatch(host) and not FAKE_HOST.search(host) and host not in PUBLIC_HOSTS:
+        if re.search(r"[a-z]", host) and not FAKE_HOST.search(host) and host not in KNOWN_HOSTS:
             bad.append(f"незнакомый адрес: {host}")
     low = line.lower()
     bad += [f"слово из списка: {w}" for w in words if w.lower() in low]
@@ -170,7 +187,7 @@ def main(argv: list[str] | None = None, root: Path = ROOT, out: Path | None = No
     if found:
         print("\n".join(found))
         print(f"\nНайдено: {len(found)}. Архив не собран. Настоящее — убрать, выдуманное — "
-              "дописать в ALLOWED или PUBLIC_HOSTS в make_showcase.py.")
+              "дописать в ALLOWED или KNOWN_HOSTS в make_showcase.py.")
         return 1
     print(f"Проверено файлов: {len(names)}, лишнего не найдено.")
     if not a.check:

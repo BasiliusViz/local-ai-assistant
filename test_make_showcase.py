@@ -49,8 +49,17 @@ def test_clean_build(repo, tmp_path):
     (f'"password": "{RANDOM}"', "похоже на ключ"),
     (f"Authorization: Bearer {RANDOM}", "похоже на ключ"),
     ("-----BEGIN RSA " + "PRIVATE KEY-----", "закрытый ключ"),
-    ("git clone https://user:" + "qwerty@git.company.local/x.git", "логин и пароль в адресе"),
+    ("git clone https://user:" + "qwerty@git.company.local/x.git", "доступ в адресе"),
+    ("https://user@git.company.local/x.git", "доступ в адресе"),
+    ("postgres://u:" + "p@db.company.local/x", "доступ в адресе"),
+    ('password = "' + 'Qw!7#z"', "похоже на ключ"),
+    ("DOJO_TOKEN=ab" + "%12", "похоже на ключ"),
     ("сервер 10.20.30.40", "внутренний адрес"),
+    ("Наш сервер — 10.20.30.40.", "внутренний адрес"),
+    ("http://10.20.30.40:8010/mcp", "внутренний адрес"),
+    ("https://confluence01/x", "незнакомый адрес"),
+    ("https://git.realcompany.local/x", "незнакомый адрес"),
+    ("git clone git@git.realcompany.ru:team/x.git", "незнакомый адрес"),
     ("сервер 192.168.1.5:8010", "внутренний адрес"),
     ("https://wiki.realcompany.ru/x", "незнакомый адрес"),
     ("написал Claude", "слово из списка"),
@@ -79,7 +88,7 @@ def test_extra_word(repo):
 
 
 @pytest.mark.parametrize("line", [
-    "JIRA_TOKEN=", "JIRA_TOKEN=personal-access-token", "token = os.getenv('JIRA_TOKEN')", "http://127.0.0.1:8010/mcp",
+    "JIRA_TOKEN=", "JIRA_TOKEN=personal-access-token", "token = os.getenv('JIRA_TOKEN')", "JIRA_TOKEN=${JIRA_TOKEN:-}", '"JIRA_TOKEN": "<токен>"', "http://127.0.0.1:8010/mcp",
     "http://server.company.local:8010/mcp", "сеть 0.0.0.0", "версия 1.27.3", 'headers={"Authorization": f"Bearer {TOKEN}"}',
 ])
 def test_examples_are_fine(line):
