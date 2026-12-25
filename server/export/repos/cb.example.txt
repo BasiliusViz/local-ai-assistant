@@ -1,0 +1,12 @@
+# Репозитории релиза CB18.5 для ./server/update/update-cb.sh — по адресу на строку.
+#
+# Скопировать в server/export/repos/cb.txt:  cp server/export/repos/cb.example.txt server/export/repos/cb.txt
+#
+# Формат тот же, что у server/export/repos/list.txt: адрес из «Клонировать -> HTTPS» без
+# логина и токена (они в .env), ветка — после @.
+# Нужны две ветки одного репозитория — две строки: каждая ляжет в свой
+# каталог с веткой в имени (core--develop, core--release_18.5).
+# Сюда только релиз: обычный код — в server/export/repos/list.txt.
+
+https://bitbucket.company.local/scm/CB/core.git@release/18.5
+https://gitflic.company.local/project/cb/service-a.git@release/18.5

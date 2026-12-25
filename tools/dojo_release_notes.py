@@ -19,8 +19,8 @@ DOJO_TOKEN или скрытый ввод при запуске (если не �
 ТОЛЬКО ЧТЕНИЕ: скрипт делает исключительно GET-запросы, изменить или
 удалить что-то в DefectDojo он не может.
 
-Та же логика, что у команды на сервере (kb/release_notes.py +
-kb/dojo_compare.py); тест kb.test_release_notes сверяет, что документы
+Та же логика, что у команды на сервере (server/mcp/kb/release_notes.py +
+server/mcp/kb/dojo_compare.py); тест kb.test_release_notes сверяет, что документы
 совпадают, — правки нужно вносить в оба места.
 """
 

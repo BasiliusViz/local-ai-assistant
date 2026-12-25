@@ -103,7 +103,7 @@ class KbError(Exception):
 
 class Kb:
     """Клиент MCP kb (streamable-http). Сервер stateless и отвечает JSON
-    (json_response=True в kb/server.py), но SSE тоже разбираем — на случай,
+    (json_response=True в server/mcp/kb/server.py), но SSE тоже разбираем — на случай,
     если настройку сервера поменяют."""
 
     def __init__(self, url, ca=""):

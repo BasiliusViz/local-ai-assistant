@@ -1,4 +1,4 @@
-"""Проверка gate на настоящем nginx: server/docker-compose.yml как есть, а вместо
+"""Проверка gate на настоящем nginx: server/gate/docker-compose.yml как есть, а вместо
 MCP-серверов — заглушки с теми же именами в отдельной временной сети.
 
 Нужен запущенный Docker и два образа, уже лежащие на машине (сами не скачиваем).
@@ -19,7 +19,7 @@ from pathlib import Path
 
 import pytest
 
-SERVER = Path(__file__).resolve().parent.parent
+GATE = Path(__file__).resolve().parent
 NGINX = os.environ.get("GATE_IMAGE", "nginx:1.27-alpine")
 PYTHON = os.environ.get("GATE_TEST_PYTHON_IMAGE", "python:3.11-slim")
 
@@ -100,7 +100,7 @@ class Gate:
     def compose(self, *args: str, check: bool = True, **env: str):
         return run(
             "docker", "compose", "-p", self.project, *args,
-            cwd=SERVER, env={**self.env, **env}, check=check,
+            cwd=GATE, env={**self.env, **env}, check=check,
         )
 
     def start(self) -> None:
@@ -269,7 +269,7 @@ def test_start_refuses_bad_tokens(common, dojo, message):
     """Вторая защита: сам контейнер, даже если compose обошли."""
     out = run(
         "docker", "run", "--rm", "-e", f"MCP_TOKEN={common}", "-e", f"MCP_TOKEN_DOJO={dojo}",
-        "-v", f"{SERVER / 'gate'}:/gate:ro", "--tmpfs", "/run/gate",
+        "-v", f"{GATE}:/gate:ro", "--tmpfs", "/run/gate",
         "--entrypoint", "/bin/sh", NGINX, "/gate/start.sh",
         check=False,
     )

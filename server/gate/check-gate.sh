@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 # Проверка входа к MCP: без токена не пускает, с токеном отвечает каждый сервер.
-# Только чтение. Токены берёт из server/.env и на экран не печатает.
+# Только чтение. Токены берёт из server/gate/.env и на экран не печатает.
 #
-#   ./gate/check-gate.sh                       на сервере, из папки server
-#   ./gate/check-gate.sh http://АДРЕС:8020     с другой машины
+#   server/gate/check-gate.sh                       на сервере
+#   server/gate/check-gate.sh http://АДРЕС:8020     с другой машины
 #
 # MCP_TOKEN, MCP_TOKEN_DOJO, GATE_PORT из окружения важнее .env
 set -u
-cd "$(dirname "$0")/.." || exit 1
+cd "$(dirname "$0")" || exit 1
 
 value() { # имя: сначала из окружения, потом из .env (без source: там могут быть любые знаки)
     if [ -n "${!1:-}" ]; then printf '%s' "${!1}"; return; fi
@@ -19,7 +19,7 @@ dojo=$(value MCP_TOKEN_DOJO)
 port=$(value GATE_PORT)
 url=${1:-http://127.0.0.1:${port:-8020}}
 if [ -z "$common" ] || [ -z "$dojo" ]; then
-    echo "Нет токенов: заполните server/.env (образец — .env.example)"
+    echo "Нет токенов: заполните server/gate/.env (образец — .env.example)"
     exit 1
 fi
 

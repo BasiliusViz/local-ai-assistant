@@ -26,7 +26,7 @@ services:
       # payload на диске, в оперативной памяти только векторы
       - QDRANT__STORAGE__ON_DISK_PAYLOAD=true
       # По умолчанию Qdrant шлёт анонимную телеметрию на свой сервер. В закрытом
-      # контуре наружу не уходит ничего (проверка — check-egress.sh)
+      # контуре наружу не уходит ничего (проверка — server/checks/check-egress.sh)
       - QDRANT__TELEMETRY_DISABLED=true
 
   # MCP-сервер поиска: kb_search (документы) + code_search (код).
@@ -34,6 +34,7 @@ services:
   kb:
     build:
       context: .
+      dockerfile: server/mcp/Dockerfile
       # Зеркало PyPI для сетей без выхода на pypi.org. Пустые значения —
       # идём напрямую. Адреса живут в .env, а не в Dockerfile: у каждой
       # площадки они свои, и в репозиторий им попадать незачем
@@ -58,7 +59,7 @@ services:
       - KB_EMBED_MAX_CHARS=${KB_EMBED_MAX_CHARS:-3000}
       - KB_EMBED_MODEL=${VLLM_EMBED_MODEL:-bge-m3}
       # Эмбеддер. Ollama отключена 23.12.2026, старое имя переменных осталось
-      # только в коде kb. Поля .env — те же, что читает vllm/check_vllm.py:
+      # только в коде kb. Поля .env — те же, что читает server/checks/check_vllm.py:
       # VLLM_EMBED_*, а чего там нет — берётся из VLLM_*
       - KB_OLLAMA_URL=${VLLM_EMBED_URL:-}
       - KB_OLLAMA_API_KEY=${VLLM_EMBED_API_KEY-${VLLM_API_KEY-${OLLAMA_API_KEY-}}}
@@ -108,8 +109,8 @@ services:
       - DOJO_INDEX_STATUS=${DOJO_INDEX_STATUS:-}
     # host.docker.internal (модель на этой же машине) сам по себе есть только
     # в Docker Desktop. На Linux с обычным Docker Engine имя не резолвится, и
-    # kb молча теряет доступ к модели — при том что deploy.sh и healthcheck.sh
-    # проверяют её С ХОСТА, подменяя имя на localhost, и рапортуют зелёным.
+    # kb молча теряет доступ к модели — при том что с самого
+    # хоста она видна.
     # host-gateway закрывает эту разницу; в Docker Desktop строка безвредна
     extra_hosts:
       - "host.docker.internal:host-gateway"
@@ -128,6 +129,7 @@ services:
   dojo:
     build:
       context: .
+      dockerfile: server/mcp/Dockerfile
       args:
         PIP_INDEX_URL: ${PIP_INDEX_URL:-}
         PIP_TRUSTED_HOST: ${PIP_TRUSTED_HOST:-}
@@ -165,7 +167,7 @@ services:
   # и код можно выключить, не трогая поиск по документации.
   code-graph:
     build: &code-graph-build
-      context: ./code
+      context: ./server/graph
       # Здесь кроме PyPI ещё и apt — но только если INSTALL_GIT=yes.
       # По умолчанию git не ставится и apt не задействован вовсе
       args:
@@ -192,7 +194,7 @@ services:
   # Граф релиза CB18.5: тот же образ, свой каталог (CB_DIR) и свой порт.
   # Инструменты отдаются с префиксом cb_: у двух графов имена совпали бы, и
   # модель бы их путала. Релиз статичный —
-  # обновляется только вручную, ./update-cb.sh. См. guides/PLAN-CB.md
+  # обновляется только вручную, server/update/update-cb.sh. См. guides/PLAN-CB.md
   cb-graph:
     build: *code-graph-build
     container_name: cb-graph
@@ -202,10 +204,10 @@ services:
     volumes:
       - ${CB_DIR:-./data/cb}:/data
     environment:
-      # Клонирует repos/sync.py на хосте (update-cb.sh), не контейнер
+      # Клонирует server/export/repos/sync.py на хосте (server/update/update-cb.sh), не контейнер
       - CODE_REPOS=
       - MCP_PORT=8013
-      # Без склейки: графы репозиториев -> одна база SQLite (code/graph_store.py)
+      # Без склейки: графы репозиториев -> одна база SQLite (server/graph/graph_store.py)
       - GRAPH_MERGE=no
       - GRAPHIFY_MAX_GRAPH_BYTES=${GRAPHIFY_MAX_GRAPH_BYTES:-2GB}
     command: ["/app/cb-entry.sh"]

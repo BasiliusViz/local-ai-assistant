@@ -31,13 +31,13 @@
 | Контейнер | Порт | Что даёт модели |
 |---|---|---|
 | `qdrant` | 6333 | векторная база: `knowledge` (документы, Jira, Dojo), `code` |
-| `kb` | 8010 | MCP: `kb_search` (документы), `code_search` (код), `jira_search` (индекс), `jira_query` (живая Jira по JQL, только GET, `kb/jira_live.py`) |
+| `kb` | 8010 | MCP: `kb_search` (документы), `code_search` (код), `jira_search` (индекс), `jira_query` (живая Jira по JQL, только GET, `server/mcp/kb/jira_live.py`) |
 | `code-graph` | 8011 | MCP Graphify: граф вызовов кода (кто вызывает, что сломается) |
-| `cb-graph` | 8013 | граф кода релиза CB18.5, инструменты `cb_*` (`code/graph_server.py` поверх SQLite), карточки репозиториев — `cb_repos` (`code/repo_cards.py`); поиск по релизу — `cb_search` в `kb` |
+| `cb-graph` | 8013 | граф кода релиза CB18.5, инструменты `cb_*` (`server/graph/graph_server.py` поверх SQLite), карточки репозиториев — `cb_repos` (`server/graph/repo_cards.py`); поиск по релизу — `cb_search` в `kb` |
 | `dojo` | 8012 | MCP: `dojo_findings`, `dojo_engagements`, `dojo_compare`, `dojo_release_notes`. Отдельный порт ради доступа: только AppSec |
-| `open-webui` | — | веб-чат: модель (через `ollama-gate`) + те же MCP по сети Docker; профиль `webui`, `guides/OPEN-WEBUI.md` |
+| `open-webui` | — | веб-чат: модель (через `ollama-gate`) + те же MCP по сети Docker; профиль `webui`, `old/webui/OPEN-WEBUI.md` |
 | `webui-tls` | 80/443 | профиль `webui`: nginx перед Open WebUI; `WEBUI_MODE=http` (сейчас, без сертификата) или `https` (`webui/nginx-*.conf.template`) |
-| `ollama-gate` | — | профиль `webui`: `ollama_proxy.py` внутри compose, дописывает ключ шлюза, не пускает pull/delete/create |
+| `ollama-gate` | — | профиль `webui`: `old/ollama/ollama_proxy.py` внутри compose, дописывает ключ шлюза, не пускает pull/delete/create |
 | `reranker` | 8081 | выключен, профиль `quality` |
 
 Ollama стек **не разворачивает**. Видеокарта серверу не нужна.
@@ -47,15 +47,15 @@ Ollama стек **не разворачивает**. Видеокарта сер
 | Источник | Выгрузка (хост) | Индекс (в `kb`) | Поиск |
 |---|---|---|---|
 | Документы | кладутся в `DOCS_DIR/<источник>/` | `kb.doc_index /docs/<папка> --source <имя>` | `kb_search` |
-| Confluence | `confluence/sync.py` -> `.md` | `kb.doc_index` | `kb_search` |
-| Jira (Server/DC) | `jira/sync.py` -> `.json` | `kb.jira_index /docs/jira` | `jira_search` |
+| Confluence | `server/export/confluence/sync.py` -> `.md` | `kb.doc_index` | `kb_search` |
+| Jira (Server/DC) | `server/export/jira/sync.py` -> `.json` | `kb.jira_index /docs/jira` | `jira_search` |
 | DefectDojo | нет, API напрямую | `kb.dojo_index` | `dojo_findings` |
-| Код | `repos/sync.py` (git по токену) | `kb.code_index` + граф в `code-graph` | `code_search` + граф |
-| Релиз CB18.5 | `./update-cb.sh` (вручную) | `code_cb` + граф в `cb-graph` | `cb_search` + `cb_*` |
+| Код | `server/export/repos/sync.py` (git по токену) | `kb.code_index` + граф в `code-graph` | `code_search` + граф |
+| Релиз CB18.5 | `./server/update/update-cb.sh` (вручную) | `code_cb` + граф в `cb-graph` | `cb_search` + `cb_*` |
 
-Расписание (systemd-таймеры `install-timers.sh`, либо cron `install-cron.sh`):
+Расписание (systemd-таймеры `server/schedule/install-timers.sh`, либо cron `server/schedule/install-cron.sh`):
 Confluence :00, Dojo :15, Jira :30 раз в два часа, чтобы не делить эмбеддер;
-Jira `--prune` ночью; код раз в сутки в 2:00 (`repos/cron.sh`).
+Jira `--prune` ночью; код раз в сутки в 2:00 (`server/export/repos/cron.sh`).
 
 Всё, кроме кода, индексируется инкрементально (хеш файла/записи в
 `.index_state.*.json`). Код переиндексируется целиком.
@@ -65,21 +65,21 @@ Jira `--prune` ночью; код раз в сутки в 2:00 (`repos/cron.sh`)
 ```
 docker-compose.yml, Dockerfile   стек; образ kb общий для kb и dojo
 .env.example                     ВСЕ настройки, с объяснениями
-deploy.sh / healthcheck.sh       развёртывание с нуля / проверка с живым поиском
-check-qdrant.sh                  диагностика Qdrant: упал ли, память, коллекции, журнал
-check-egress.sh                  уходит ли что-то с сервера в интернет (прямой выход, прокси, DNS)
-check-ollama-gateway.sh          какие пути API Ollama пускает шлюз (перед Open WebUI)
-update-code.sh                   граф + векторы кода одной командой
-update-cb.sh                     релиз CB18.5 отдельно: клоны, граф, поиск (guides/PLAN-CB.md)
-install-timers.sh, install-cron.sh   расписание обновлений
-selftest.py                      проверка модели, Qdrant и всех MCP по HTTP
-ollama_proxy.py                  прокси, подставляет ключ шлюза сторонним тулам и Open WebUI
+old/ollama/deploy.sh / old/ollama/healthcheck.sh       развёртывание с нуля / проверка с живым поиском
+server/checks/check-qdrant.sh                  диагностика Qdrant: упал ли, память, коллекции, журнал
+server/checks/check-egress.sh                  уходит ли что-то с сервера в интернет (прямой выход, прокси, DNS)
+old/ollama/check-ollama-gateway.sh          какие пути API Ollama пускает шлюз (перед Open WebUI)
+server/update/update-code.sh                   граф + векторы кода одной командой
+server/update/update-cb.sh                     релиз CB18.5 отдельно: клоны, граф, поиск (guides/PLAN-CB.md)
+server/schedule/install-timers.sh, server/schedule/install-cron.sh   расписание обновлений
+old/ollama/selftest.py                      проверка модели, Qdrant и всех MCP по HTTP
+old/ollama/ollama_proxy.py                  прокси, подставляет ключ шлюза сторонним тулам и Open WebUI
                                  (ollama-gate); pull/delete/create не пускает
-check-nexus.sh                   разведка зеркала Nexus перед сборкой образов
+server/checks/check-nexus.sh                   разведка зеркала Nexus перед сборкой образов
 setup-continue.{sh,ps1}          настройка Continue на машине ПОЛЬЗОВАТЕЛЯ (ps1 нужен:
                                  пользователи на Windows)
-continue-config.example.yaml     конфиг Continue, из него собирает setup-continue
-continue-rules.yaml              правила для модели (когда звать какой инструмент)
+old/continue/continue-config.example.yaml     конфиг Continue, из него собирает setup-continue
+old/continue/continue-rules.yaml              правила для модели (когда звать какой инструмент)
 
 kb/          MCP-серверы и индексаторы (Python)
   server.py            :8010 — kb_search, code_search, jira_search
@@ -138,7 +138,7 @@ win_old/     бывший Windows-стенд сервера, не поддерж
   «dojo», `kb_search`/`code_search` — по просьбе («поищи в базе», «посмотри в
   коде», «mcp»). Надёжно — только политикой Continue «Ask first»
 - **У источника есть свой инструмент — из общего `kb_search` он исключён**
-  (`OWN_TOOL_SOURCES` в `kb/retriever.py`)
+  (`OWN_TOOL_SOURCES` в `server/mcp/kb/retriever.py`)
 - **Правка нарезки -> увеличить `CHUNKER_VERSION`** (`JIRA_`/`DOJO_`), иначе
   хеши совпадут и старая нарезка останется
 - **`MIN_SCORE` применяется, только когда фильтров нет** (Jira, Dojo): внутри
@@ -153,18 +153,18 @@ win_old/     бывший Windows-стенд сервера, не поддерж
 - Git Bash портит пути в `docker compose exec` (`/docs/x` -> `C:/Program
   Files/Git/docs/x`): `MSYS_NO_PATHCONV=1`
 - Проверять `kb` через `curl :8010/mcp` нельзя — GET висит. Проверка:
-  `python selftest.py`
+  `python old/ollama/selftest.py`
 
 ## Доступ к модели (всё в `.env`)
 
 - `OLLAMA_URL` — адрес, `OLLAMA_API_KEY` — ключ шлюза
 - Шлюз без Bearer: `OLLAMA_AUTH_HEADER=x-api-key`, `OLLAMA_AUTH_PREFIX=` (пустой)
-- Шлюз пускает `/api/*` и `/v1` (проверено 10.12.2026, `check-ollama-gateway.sh --v1`);
+- Шлюз пускает `/api/*` и `/v1` (проверено 10.12.2026, `old/ollama/check-ollama-gateway.sh --v1`);
   `OLLAMA_API=native` в `.env` — по старой памяти о закрытом `/v1`
 - Continue ходит в модель напрямую: ключ в его конфиге — в
   `requestOptions.headers`, не в `apiKey`
 - Ответ из двух символов = упёрлись в `num_ctx=4096` по умолчанию; лечится
-  `defaultCompletionOptions` в конфиге Continue (`selftest.py` это ловит)
+  `defaultCompletionOptions` в конфиге Continue (`old/ollama/selftest.py` это ловит)
 
 ## Что проверено, а что нет
 
@@ -176,7 +176,7 @@ win_old/     бывший Windows-стенд сервера, не поддерж
 `jira_query` (12.12.2026): живая Jira по всем 14 проектам из Continue; ответ
 ужимается до `JIRA_LIVE_MAX_CHARS`, иначе переполнял окно 16k.
 
-Написано, но на живом стенде **не проверялось**: индекс Jira (`jira_search`), `repos/sync.py` на
+Написано, но на живом стенде **не проверялось**: индекс Jira (`jira_search`), `server/export/repos/sync.py` на
 живых серверах, ветки DefectDojo (`dojo_compare.py`, живой API), релиз CB18.5
 (`cb_search`; `cb-graph` на SQLite развёрнут, в Continue не проверен; карточки `cb_repos` и
 Obsidian — только тесты, `guides/PLAN-CB-GRAPH.md`).

@@ -1,28 +1,21 @@
-# В образ не должно попадать локальное состояние и данные: файл синхронизации
-# Confluence, попав внутрь, заставляет выгрузку думать, что всё уже выгружено,
-# и она молча не пишет ни строчки.
-.venv/
-__pycache__/
-*.pyc
-.env
-confluence/.env
-confluence/.sync_state.json
-confluence/pages/
-corpus/
-data/
-.git/
-*.log
-win_old/
-guides/
-# Данные на сервере лежат ВНУТРИ каталога проекта (/srv/local-ai/qdrant, cb...,
-# см. .env.example). Без этих строк docker при каждой сборке kb и dojo
-# пересылал их все в сборщик — гигабайты кода релиза и базы Qdrant,
-# сборка шла минутами. В образ kb они не нужны: код ему монтируется
-qdrant/
-docs/
-tei/
-cb/
-cb-excluded/
-# code/ — образ code-graph со своим контекстом (./code), kb он не нужен;
-# там же могут лежать клоны обычного кода, если CODE_DIR=<проект>/code
-code/
+# Белый список: в сборку образа kb (он же dojo) идут только эти папки.
+# Данные на сервере лежат ВНУТРИ каталога проекта (qdrant/, docs/, code/, cb/ —
+# см. .env.example), это гигабайты: без белого списка docker пересылал бы их при
+# каждой сборке. Новая папка в server/mcp/Dockerfile — дописать сюда, иначе COPY
+# её не найдёт. У графа кода свой список: server/graph/.dockerignore
+*
+!server/mcp/requirements.txt
+!server/mcp/kb
+!server/export/confluence
+!server/export/jira
+!tools
+
+# Секреты, выгрузки и состояние не должны попасть в образ: с чужим
+# .sync_state.json выгрузка решит, что всё уже выгружено, и не напишет ни строчки
+**/.env
+**/__pycache__
+**/*.pyc
+**/*.log
+server/export/confluence/.sync_state.json
+server/export/confluence/pages
+server/export/jira/issues

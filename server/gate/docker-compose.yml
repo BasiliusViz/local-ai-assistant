@@ -1,0 +1,49 @@
+# Новая серверная часть LOCAL-AI. Работает рядом со старым стеком (корневой
+# docker-compose.yml) и ничего в нём не меняет.
+#
+# Запускать ТОЛЬКО из этой папки: в корневом .env стоит COMPOSE_PROJECT_NAME
+# старого стека, и из корня команда могла бы уйти в него.
+#
+#   cd server/gate && docker compose up -d
+name: localai-server
+
+services:
+  # Единственный вход к MCP: проверка токена и пересылка к старым контейнерам
+  gate:
+    # Без умолчания: короткое имя вроде nginx:1.27 Docker искал бы в Docker Hub
+    image: ${GATE_IMAGE:?пустой GATE_IMAGE в server/gate/.env (адрес nginx в Nexus)}
+    restart: unless-stopped
+    # Свой запуск вместо штатного: проверяет токены, без них nginx не стартует
+    entrypoint: ["/bin/sh", "/gate/start.sh"]
+    # Только сеть старого стека. Свою не создаём: Docker выбрал бы ей адреса сам, а
+    # они могут совпасть с корпоративными, и часть сети стала бы недоступна серверу
+    networks: [old]
+    ports:
+      - "${GATE_BIND:-0.0.0.0}:${GATE_PORT:-8020}:8020"
+    volumes:
+      - ./nginx.conf:/gate/nginx.conf:ro
+      - ./start.sh:/gate/start.sh:ro
+    # Файл с токенами собирается при старте и живёт только в памяти
+    tmpfs:
+      - /run/gate:mode=0700
+    environment:
+      - MCP_TOKEN=${MCP_TOKEN:?пустой MCP_TOKEN в server/gate/.env (openssl rand -hex 32)}
+      - MCP_TOKEN_DOJO=${MCP_TOKEN_DOJO:?пустой MCP_TOKEN_DOJO в server/gate/.env (openssl rand -hex 32)}
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8020/healthz || curl -fsS -o /dev/null http://127.0.0.1:8020/healthz"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "3"
+
+networks:
+  # Сеть старого стека: в ней живут kb, code-graph, cb-graph, dojo
+  old:
+    external: true
+    name: ${OLD_NETWORK:-local-ai_default}

@@ -33,7 +33,7 @@
         "ИМЯ-МОДЕЛИ": {
           "name": "Основная модель (vLLM)",
           "tool_call": true,
-          // context = max_model_len из `python vllm/check_vllm.py`, не больше.
+          // context = max_model_len из `python server/checks/check_vllm.py`, не больше.
           // Больше — OpenCode переполнит запрос и получит ошибку от vLLM.
           "limit": { "context": 32768, "output": 4096 }
         }

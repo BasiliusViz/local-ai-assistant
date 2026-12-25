@@ -1,4 +1,4 @@
-> Рабочие команды (OpenCode + Jira) — `opencode/COMMANDS.md`, vLLM — `vllm/COMMANDS.md`,
+> Рабочие команды (OpenCode + Jira) — `opencode/COMMANDS.md`, vLLM — `old/vllm/COMMANDS.md`,
 > новая серверная часть — `server/COMMANDS.md`.
 > Ниже — сервер и прежние проверки через Continue (сейчас не используется).
 
@@ -89,7 +89,7 @@ docker compose exec kb python -m kb.test_jira_live
 
 Шаг 1. `git pull`, скопировать `opencode/jira/*.py` туда, откуда их запускает
 Continue. В конфиг Continue добавить правило «Правка существующей задачи» из
-`continue-rules.yaml`; Tools -> `jira_issue_edit` -> **Ask first**.
+`old/continue/continue-rules.yaml`; Tools -> `jira_issue_edit` -> **Ask first**.
 Перезапустить VS Code.
 
 Шаг 2. Без Continue, в консоли:
@@ -127,7 +127,7 @@ py -3 opencode/jira/jira_comment_mcp.py --edit <КЛЮЧ>
 после «да», вашим токеном. Связь новых задач с образцом не ставится.
 
 Шаг 1. `git pull`. В конфиг Continue добавить правило «Задача по образцу» из
-`continue-rules.yaml` (рядом с «Новая задача Jira»). Перезапустить Continue.
+`old/continue/continue-rules.yaml` (рядом с «Новая задача Jira»). Перезапустить Continue.
 
 Шаг 2. «<КЛЮЧ> создай такие же 2 задачи: проверка образца 1, проверка образца 2»
 (<КЛЮЧ> — обычная задача, где заполнены эпик, спринт, версия). Ждём черновик:
@@ -159,7 +159,7 @@ jira_analyze и говорить «нет прав». На «Создать 2 з
 ничего не пишется без «да».
 
 Шаг 1. `git pull`. В конфиг Continue добавить правило «Если в черновике задачи
-или подзадач есть «Похожие открытые задачи»...» из `continue-rules.yaml`.
+или подзадач есть «Похожие открытые задачи»...» из `old/continue/continue-rules.yaml`.
 Перезапустить Continue.
 
 Шаг 2. «создай задачу: <название уже существующей открытой задачи>, описание:
@@ -186,7 +186,7 @@ jira_analyze и говорить «нет прав». На «Создать 2 з
 
 Шаг 1. `git pull`, в Continue: Tools -> `jira_split_create` и
 `jira_bulk_comment_send` -> **Ask first**; правило «Подзадачи и комментарий
-во много задач» из `continue-rules.yaml`. Перезапустить Continue.
+во много задач» из `old/continue/continue-rules.yaml`. Перезапустить Continue.
 
 Шаг 2. Подзадачи: «разбей задачу <КЛЮЧ> на 2 подзадачи: ...». Ждём черновик
 со списком. На «Создать?» — «да» (подзадачи потом можно закрыть) или «нет».
@@ -240,7 +240,7 @@ py -3 opencode\jira\jira_comment_mcp.py --create
 
 Шаг 5. В Continue: в `env` сервера `jira-comments` добавить
 `JIRA_CREATE_PROJECT` и `JIRA_TEAM_GROUP`, правило из
-`continue-rules.yaml` («Новая задача Jira»), Tools -> `jira_issue_create` ->
+`old/continue/continue-rules.yaml` («Новая задача Jira»), Tools -> `jira_issue_create` ->
 **Ask first**. Перезапустить Continue и написать «создай задачу: …».
 
 Шаг 6. Прислать: «работает» или текст ошибки (без названий задач и эпиков).
@@ -312,7 +312,7 @@ $env:KB_URL="http://<сервер>:8010/mcp"; py -3 opencode\jira\jira_comment_m
 
 Шаг 4. В `~/.continue/config.yaml`: в блок `jira-comments` добавить
 `KB_URL: http://<сервер>:8010/mcp`; в `rules:` — правило «Свои задачи» из
-`continue-rules.yaml` (или OWN TASKS из `continue-rules.v2.yaml`).
+`old/continue/continue-rules.yaml` (или OWN TASKS из `old/continue/continue-rules.v2.yaml`).
 Перезапустить VS Code.
 
 Шаг 5. Проверка в Continue, режим Agent:
@@ -343,7 +343,7 @@ $env:JIRA_URL="https://jira.company.local"; $env:JIRA_TOKEN="<токен>"; py -
 добавить `$env:JIRA_CA="<путь к корневому сертификату>"`.
 
 Шаг 3. В `~/.continue/config.yaml`, в `mcpServers`, вставить блок
-`jira-comments` из `continue-config.example.yaml` (путь, токен, проекты).
+`jira-comments` из `old/continue/continue-config.example.yaml` (путь, токен, проекты).
 Перезапустить Continue.
 
 Шаг 4. В Continue: Tools -> `jira_comment_send` -> **Ask first**.

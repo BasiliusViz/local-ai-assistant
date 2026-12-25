@@ -4,7 +4,7 @@
 в коде, в задачах Jira и в уязвимостях DefectDojo. Ничего наружу не уходит.
 
 Нет VS Code или нужен просто чат — есть веб-версия в браузере, спросите
-адрес у администратора (настройка: `guides/OPEN-WEBUI.md`).
+адрес у администратора (настройка: `old/webui/OPEN-WEBUI.md`).
 
 Выберите свою систему:
 
@@ -52,8 +52,8 @@ code --version
 
 Нужны три файла в одной папке:
 
-- `setup-continue.ps1` — скрипт настройки;
-- `continue-config.example.yaml` — образец настроек;
+- `old/continue/setup-continue.ps1` — скрипт настройки;
+- `old/continue/continue-config.example.yaml` — образец настроек;
 - `continue-*.vsix` — само расширение Continue (из папки с установщиками).
 
 Проще всего склонировать репозиторий проекта и положить `.vsix` рядом:
@@ -157,8 +157,8 @@ code --version
 
 Нужны три файла в одной папке:
 
-- `setup-continue.sh` — скрипт настройки;
-- `continue-config.example.yaml` — образец настроек;
+- `old/continue/setup-continue.sh` — скрипт настройки;
+- `old/continue/continue-config.example.yaml` — образец настроек;
 - `continue-*.vsix` — само расширение Continue (из папки с установщиками).
 
 Проще всего склонировать репозиторий проекта и положить `.vsix` рядом:
@@ -191,7 +191,7 @@ curl --version && python3 --version
 **Закройте VS Code**, если он открыт. В терминале, в папке с файлами:
 
 ```bash
-bash setup-continue.sh --ollama http://АДРЕС-OLLAMA:11434 --server http://АДРЕС-СЕРВЕРА --vsix ./continue.vsix --model qwen3.6:35b --context 32768
+bash old/continue/setup-continue.sh --ollama http://АДРЕС-OLLAMA:11434 --server http://АДРЕС-СЕРВЕРА --vsix ./continue.vsix --model qwen3.6:35b --context 32768
 ```
 
 (`continue.vsix` замените на точное имя файла.)
@@ -306,7 +306,7 @@ bash setup-continue.sh --ollama http://АДРЕС-OLLAMA:11434 --server http://�
 Скрипт ставит расширение (`code --install-extension`), выключает
 `continue.telemetryEnabled` в настройках VS Code и пишет
 `~/.continue/config.yaml` (Windows: `C:\Users\<логин>\.continue\config.yaml`)
-из `continue-config.example.yaml`, подставляя адреса, токен, модель и
+из `old/continue/continue-config.example.yaml`, подставляя адреса, токен, модель и
 контекст. Режим Agent и политику Automatic Continue хранит у себя, их
 командой не выставить — поэтому шаг 5 ручной.
 

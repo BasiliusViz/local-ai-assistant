@@ -9,7 +9,7 @@
 ## Всё одной командой
 
 ```bash
-bash server/check.sh
+bash server/checks/check.sh
 ```
 
 До 10 минут, занимает видеокарту проверкой окна. В конце — «ИТОГ», весь вывод в
@@ -30,7 +30,7 @@ docker compose up -d --build kb dojo
 
 ```bash
 docker compose ps
-python3 server/check_mcp.py
+python3 server/checks/check_mcp.py
 ```
 
 Ждём: контейнеры `running`, у каждого сервера список инструментов, живой поиск что-то нашёл.
@@ -48,8 +48,8 @@ for c in code code_cb; do echo "== $c"; curl -s -X POST localhost:6333/collectio
 ## 0.4. Модель и эмбеддер (vLLM)
 
 ```bash
-python3 vllm/check_vllm.py --long 24000 --no-route
-python3 vllm/check_vllm.py --skip-main --compare-index 5
+python3 server/checks/check_vllm.py --long 24000 --no-route
+python3 server/checks/check_vllm.py --skip-main --compare-index 5
 ```
 
 До пары минут, занимает видеокарту. Ждём «OpenCode: всё есть», окно не меньше 32k, у индексов
@@ -91,7 +91,7 @@ grep -E '^(OLD_NETWORK|GATE_IMAGE|GATE_PORT)=' .env
 ```
 
 Токены вписываются сами, готовые не перезаписываются. Ждём: сеть старого стека из списка
-совпадает с `OLD_NETWORK`. Нет — поправить в `server/.env`. `GATE_IMAGE` — nginx с адресом
+совпадает с `OLD_NETWORK`. Нет — поправить в `server/gate/.env`. `GATE_IMAGE` — nginx с адресом
 Nexus в начале; подставляется из `WEBUI_TLS_IMAGE` корневого `.env`, пусто — вписать самому.
 
 ## 1в.2. Запуск
@@ -185,7 +185,7 @@ python3 server/eval/search_eval.py compare data/eval/old.json data/eval/new.json
 git pull
 docker compose up -d --build kb dojo
 docker compose up -d code-graph cb-graph
-python3 server/check_mcp.py
+python3 server/checks/check_mcp.py
 ```
 
 Ждём `[+]` у `kb`, `code-graph`, `dojo`, `cb-graph` и у живого поиска. Данные не меняются,

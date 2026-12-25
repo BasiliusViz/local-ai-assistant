@@ -72,7 +72,7 @@
   `OLLAMA_*` в `.env` не нужны. Он знает один адрес, поэтому переформулировка выключена
   (`KB_EXPAND=0`); замер «до» снимается в этом виде.
 - Веб-чат (`ollama-gate`) остался на Ollama и без неё не работает.
-- `healthcheck.sh` и `selftest.py` написаны под Ollama, вместо них — `server/check.sh`.
+- `old/ollama/healthcheck.sh` и `old/ollama/selftest.py` написаны под Ollama, вместо них — `server/checks/check.sh`.
 
 ## Открыто
 
