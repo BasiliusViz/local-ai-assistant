@@ -53,7 +53,7 @@
 10. `continue-config.example.yaml`, `setup-continue.{sh,ps1}` — сервер `cb-graph`, проверка порта 8013.
 11. `continue-rules.yaml` + правила в конфиге — «в релизе» -> `cb_search`/`cb_*`, «в коде» -> обычные.
 12. `selftest.py`, `healthcheck.sh` — проверка `cb-graph` и `cb_search`.
-13. `CLAUDE.md` (таблица), `guides/HAND-TEST.md` (проверка), `guides/DEPLOY.md` (как отключить ночной код).
+13. карта проекта (таблица), `guides/HAND-TEST.md` (проверка), `guides/DEPLOY.md` (как отключить ночной код).
 14. Ревью `reviewer` по диффу обеих сессий.
 
 ## Проверка на сервере

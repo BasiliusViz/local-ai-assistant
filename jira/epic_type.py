@@ -38,7 +38,7 @@ def main() -> None:
     name_f, link_f = find("gh-epic-label"), find("gh-epic-link")
     print("Поле Epic Name:", name_f, " поле Epic Link:", link_f)
     if not name_f and not link_f:
-        print("Полей эпика нет — эпики в этой Jira устроены иначе, прислать вывод")
+        print("Полей эпика нет — эпики в этой Jira устроены иначе, передать вывод тому, кто ведёт проект")
         return
 
     found: collections.Counter = collections.Counter()
@@ -79,9 +79,9 @@ def main() -> None:
 
     print()
     if not found:
-        print("ИТОГ: эпиков в проектах JIRA_PROJECTS не нашлось — прислать вывод")
+        print("ИТОГ: эпиков в проектах JIRA_PROJECTS не нашлось — передать вывод тому, кто ведёт проект")
     elif len(found) > 1:
-        print("ИТОГ: несколько типов", found.most_common(), "— прислать вывод")
+        print("ИТОГ: несколько типов", found.most_common(), "— передать вывод тому, кто ведёт проект")
     else:
         name = next(iter(found))
         if name == "Epic":

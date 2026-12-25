@@ -74,7 +74,7 @@ verify: {threshold: 0.7, retries: 2}
 calls: [jira]           # кого можно позвать по полю «нужен_ещё»
 ```
 
-Скилл — формат Agent Skills (как у OpenCode и Claude Code), `skills/jql/SKILL.md`:
+Скилл — формат Agent Skills (как у OpenCode), `skills/jql/SKILL.md`:
 
 ```markdown
 ---

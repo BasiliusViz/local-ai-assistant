@@ -172,7 +172,7 @@ def new_config(text: str, server: str, names: list[str]) -> str:
     text = strip_ours(text)
     before = parse(text)
     if "permissions" in before or "servers" in before.get("mcp", {}):
-        raise Stop("конфиг в новом виде (permissions / mcp.servers), а установщик знает старый; пришлите мне его без ключей")
+        raise Stop("конфиг в новом виде (permissions / mcp.servers), а установщик знает старый; обратитесь к тому, кто ведёт проект")
     taken = [n for n in PORTS if n in before.get("mcp", {})]
     if taken:
         raise Stop(f'в "mcp" уже есть {", ".join(taken)}: уберите эти блоки и запустите снова')

@@ -78,7 +78,7 @@
 | А9 | Continue: шаблон и setup под `provider: openai`; сначала 1–2 пилота | `continue-config.example.yaml`, `setup-continue.{sh,ps1}`, `guides/USER-GUIDE.md` |
 | А10 | Open WebUI: OpenAI-подключение через `ollama-gate`, без `num_ctx`; Function Calling: Native | `docker-compose.yml`, `ollama_proxy.py` (только `/v1/*` при vLLM), `guides/OPEN-WEBUI.md` |
 | А11 | Эмбеддер: сверка прошла — переключить `EMBED_URL`; нет — раздел 3 | `.env` |
-| А12 | Две недели работы, затем Ollama выключить, `LLM_BACKEND=vllm` по умолчанию, обновить `CLAUDE.md`, `DEPLOY.md`, `HISTORY.md` | доки |
+| А12 | Две недели работы, затем Ollama выключить, `LLM_BACKEND=vllm` по умолчанию, обновить карту проекта, `DEPLOY.md`, `HISTORY.md` | доки |
 
 ### Этап Б — что даёт vLLM (по `AGENTS-SPEC.md` §15)
 
