@@ -40,7 +40,6 @@ KEYS = (
         r"\b(gh[pousr]_[A-Za-z0-9]{20,}|github_pat_\w{20,}|glpat-[\w-]{16,}|xox[abprs]-[\w-]{10,}|"
         r"(?:AKIA|ASIA)[A-Z0-9]{16}|sk-[\w-]{20,}|hf_[A-Za-z0-9]{20,}|ATATT[\w-]{20,}|"
         r"eyJ[\w-]{10,}\.eyJ[\w-]{10,}\.[\w-]+)")),
-    ("доступ в адресе", re.compile(r"\b[a-z][a-z0-9+.-]*://(?!oauth2:(?:ТОКЕН|token)@)[^\s/@\"'`<>{}]+@", re.I)),
     ("длинная случайная строка", re.compile(r"\b[0-9a-f]{32,}\b", re.I)),
 )
 # "password": "значение", TOKEN = 'значение': в кавычках — от 6 знаков, любых
@@ -49,8 +48,12 @@ QUOTED = re.compile(SECRET_NAME + r"[\"']?\s*[:=]\s*[rbuf]*(?P<q>[\"'])(?P<value
 # ИМЯ_TOKEN=значение, как в .env и в командах: тоже любые знаки до пробела
 ENV_VALUE = re.compile(r"\b(?P<name>[A-Z][A-Z0-9_]*(?:TOKEN|SECRET|PASSWORD|PASSWD|PWD|API_?KEY)\w*)="
                        r"(?P<value>[^\s\"'`]{4,})")
-# token: значение без кавычек, как в yaml
-BARE = re.compile(SECRET_NAME + r"\s*[:=]\s*(?P<value>[A-Za-z0-9_\-+/=.]{12,})(?=[\s,;)}\]]|$)", re.I)
+# password: значение — строка настроек целиком (yaml, ini), имя любое, знаки любые
+CONF_VALUE = re.compile(r"^\s*(?:-\s*)?" + SECRET_NAME + r"\s*[:=]\s*(?P<value>[^\s\"'`]{4,}),?\s*(?:#.*)?$", re.I)
+# ?token=значение, "password=значение", "token": значение — внутри другой строки
+BARE = re.compile(SECRET_NAME + r"[\"']?\s*[:=]\s*(?P<value>[A-Za-z0-9_\-+/=.]{12,})(?=[\s\"'`,;&)}\]]|$)", re.I)
+# Логин или токен в адресе: https://логин:пароль@сервер, https://токен@сервер
+URL_LOGIN = re.compile(r"\b[a-z][a-z0-9+.-]*://(?P<value>[^\s/@\"'`]+)@", re.I)
 BEARER = re.compile(r"\b(?:Bearer|Basic)\s+(?P<value>[A-Za-z0-9_\-+/=.]{16,})")
 IP = re.compile(r"(?<!\d)(?<!\d\.)\d{1,3}(?:\.\d{1,3}){3}(?!\.?\d)")
 HOST = re.compile(r"(?:\b(?:https?|ssh|git|ldaps?|postgres(?:ql)?|redis|amqp)://(?:[^\s/@\"'<>]+@)?|(?<![\w.])git@(?=[\w.-]+:))([\w.-]+)", re.I)
@@ -66,7 +69,11 @@ KNOWN_HOSTS = {
 }
 # Проверено глазами: выдуманные значения в тестах и примерах. (файл, строка-значение)
 ALLOWED = {("server/export/repos/test_sync.py", v)
-           for v in ("https://svc:secret99@", "ssh://git@", "tok12345", "from_file\\n")}
+           for v in ("svc:secret99", "git", "tok12345", "from_file\\n", "from_env",
+                     "Ab@c:d/e#f%g$h'i", "Ab$c#d/e@f")}
+# Слова-подсказки вместо значения
+EXAMPLES = {"токен", "token", "personal-access-token", "test-token", "ваш-pat-токен", "секрет",
+            "токен как есть, со всеми спецсимволами"}
 LINK = re.compile(r"\]\((?!https?://|#|mailto:)([^)\s#]+)(?:#[^)]*)?\)")
 
 
@@ -83,10 +90,13 @@ def looks_random(value: str) -> bool:
             and len(set(value)) >= 9 and not re.fullmatch(r"[a-z_.]+\d{0,3}", value))
 
 
+# ${VAR}, ${VAR:?нет значения}, $(команда), $var, {token}, <токен>, вызов функции m.group(0)
+PLACEHOLDER = re.compile(r"\$?\{.*\}|\$\{\w+:\?\S*|\$\(.*\)|\$[A-Za-z_]+|<[^>]*>|\.{3}|…|[a-z_]+(\.[a-z_]+)*\(.*\)")
+
+
 def is_example(value: str) -> bool:
-    """Не значение, а подсказка или подстановка: ${VAR}, <токен>, {token}, ТОКЕН, personal-access-token."""
-    return bool(re.search(r"\$|<[^>]*>|\{[^}]*\}|\.\.\.|…", value) or re.fullmatch(r"[A-Za-zА-Яа-яЁё _.,:!?()/-]+", value)
-                and not re.search(r"[a-z][A-Z]", value))
+    """Значение ЦЕЛИКОМ — подстановка или известная подсказка: ${VAR}, {token}, <токен>, personal-access-token."""
+    return bool(PLACEHOLDER.fullmatch(value)) or value.lower() in EXAMPLES
 
 
 def masked(value: str) -> str:
@@ -106,7 +116,9 @@ def check_line(name: str, line: str, words: list[str]) -> list[str]:
     bad = []
     for title, rx in KEYS:
         bad += [f"{title}: {masked(m.group())}" for m in rx.finditer(line) if (name, m.group()) not in ALLOWED]
-    values = [m["value"] for rx in (QUOTED, ENV_VALUE) for m in rx.finditer(line) if not is_example(m["value"])]
+    bad += [f"доступ в адресе: {masked(m['value'])}" for m in URL_LOGIN.finditer(line)
+            if not is_example(m["value"].split(":", 1)[-1]) and (name, m["value"]) not in ALLOWED]
+    values = [m["value"] for rx in (QUOTED, ENV_VALUE, CONF_VALUE) for m in rx.finditer(line) if not is_example(m["value"])]
     values += [m["value"] for rx in (BARE, BEARER) for m in rx.finditer(line) if looks_random(m["value"])]
     bad += [f"похоже на ключ: {masked(v)}" for v in dict.fromkeys(values) if (name, v) not in ALLOWED]
     bad += [f"внутренний адрес: {ip}" for ip in IP.findall(line)
