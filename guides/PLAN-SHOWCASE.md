@@ -17,7 +17,7 @@
 
 | # | Шаг | Готово, когда |
 |---|---|---|
-| 5 | README (раздел 5), `docs/`, `.env.example`, `CLAUDE.md` под новую структуру | каждая команда и путь из README существуют; пользователь прочитал |
+| 5 | README (раздел 5), `guides/` (планы и историю — в `guides/internal/`), влить три `COMMANDS.md`, `.env.example`, `CLAUDE.md` под новую структуру | каждая команда и путь из README существуют; пользователь прочитал |
 | 6 | Комментарии (раздел 7) | у каждого файла шапка: что, зачем, кто запускает; нет отсылок к Continue, Ollama и переписке |
 | 7 | `make_showcase.py` с проверкой на ключи, адреса и слова; одно ревью агентом `reviewer` | архив собран, проверка чистая, замечания исправлены |
 | 8 | Инструкция переключения сервера и компьютера с откатом | пользователь прошёл её, `check.sh` без ошибок, агенты отвечают как раньше |
@@ -26,7 +26,7 @@
 ## Проверять на каждом шаге
 
 - Тесты `kb`, `code`, `confluence`, `repos`, `jira`, `opencode/jira`, `server/eval`, установщика: не
-  меньше, чем проходило на шаге 0. Независимые наборы — одновременно.
+  меньше, чем проходило на шаге 0 (513, сейчас 517). Независимые наборы — одновременно.
 - `bash -n` на всех `.sh`, `python -m py_compile` на всех `.py`; `.sh` — только LF.
 - Поиск старых путей (`kb/`, `opencode/jira`, `./update-code.sh` и прочих) по живым файлам.
 - Описания инструментов MCP: менять только слова про Continue, их читает модель.
@@ -42,3 +42,95 @@
 
 Docker Desktop не запускается: сборка образов и живой поиск впервые проверятся на сервере, шаг 8. В
 отчётах писать об этом прямо.
+
+---
+
+# Передача после сессии 1 (25.12.2026)
+
+Ветка `claude/restructure-40dc96` (в плане она названа `restructure`). Не отправлена, в `main` не влита.
+
+## Сделано
+
+Шаги 0–4. Коммит на шаг. Куда уехал каждый файл — раздел 12 спецификации, что в ней было не так — раздел 11.
+
+| Тесты | До | Сейчас |
+|---|---|---|
+| kb | 132 (30 ждут Qdrant) | 140 (+8, `test_vllm.py`) |
+| граф | 84 | 80 (−6 ушли в `old/` с `mcp_prefix.py`, +2 про vLLM) |
+| Confluence / Jira / repos | 27 / 13 / 45 | 27 / 13 / 45 |
+| Jira на компьютере / установщик / eval | 165 / 14 / 33 | 165 / 14 / 33 |
+| gate | 26 ждут Docker | 26 ждут Docker |
+| **Всего прошло** | **513** | **517** |
+
+Проверено ещё: `docker compose config` до и после на трёх выдуманных `.env` — порты, папки данных, ключи и адреса
+эмбеддера те же; раскладка образа `kb`, собранная по строкам `COPY`, проходит те же тесты; расписание в
+`--dry-run` показывает новые пути и убирает старые строки cron.
+
+## Не проверено
+
+- Сборка образов и живой поиск: Docker на рабочей машине не запускается. 56 тестов (Qdrant, gate) пропущены.
+- `kb.report --advice` и `summarize.py` на настоящем vLLM: только на заглушке. Размышление выключается через
+  `chat_template_kwargs.enable_thinking`, как в проверках `check_vllm.py`.
+- Jira MCP из OpenCode по новому пути.
+
+## Осталось для сессии 2
+
+Шаги 5–9. Дополнительно найдено:
+
+- `COMMANDS.md` в корне наполовину про Continue, `server/README.md` и `server/HANDOFF.md` говорят про «старый kb».
+- `server/export/jira/README.md` и `server/graph/README.md` упоминают Continue.
+- Планы и `HISTORY.md` хранят прежние пути; менять их не нужно, это история.
+- `deploy.sh` ушёл в `old/`, а `server/README.md` с установкой ещё не написан.
+
+## Переключение компьютера (Windows)
+
+В основной папке лежат незакоммиченные правки: они уже есть в ветке первым коммитом. Сначала убедиться, что
+новых нет, и только потом сбросить (`guides/presentation/` не трогать). Затем влить ветку и перенести токен:
+
+```powershell
+cd C:\Users\darti\Desktop\LOCAL-AI
+git diff 390446b --stat
+```
+
+Пусто (кроме `guides/presentation/`) — можно продолжать:
+
+```powershell
+git restore .
+Remove-Item guides\SPEC-SHOWCASE.md, guides\PLAN-SHOWCASE.md
+git merge claude/restructure-40dc96
+Move-Item opencode\jira\jira.env pc\jira\jira.env
+```
+
+В `%USERPROFILE%\.config\opencode\opencode.jsonc` в пути к `jira_comment_mcp.py` заменить `opencode/jira` на `pc/jira`,
+перезапустить OpenCode. До этого Jira в OpenCode не работает: файла на старом месте нет. Агенты переустанавливать
+не нужно, их файлы не менялись.
+
+## Переключение сервера
+
+Нужна отправленная ветка (или уже влитый `main`). Не проверялось, Docker здесь нет.
+
+```bash
+cd /srv/local-ai
+git status --short | grep -v '^??'          # должно быть пусто
+bash server/check.sh                        # отчёт «до»; скопировать data/server-check.txt
+systemctl list-units 'local-ai-*.service' --state=activating   # пусто — обновление сейчас не идёт
+sudo systemctl stop 'local-ai-*.timer'
+# веб-чат и реранкер, если запущены: после обновления compose их уже не знает. Том с чатами остаётся
+docker compose --profile webui --profile quality rm -sf open-webui webui-tls ollama-gate reranker
+
+git fetch && git switch claude/restructure-40dc96
+docker compose config -q
+docker compose up -d --build kb dojo code-graph cb-graph
+sudo ./server/schedule/install-timers.sh    # от того же пользователя, что раньше; без systemd — install-cron.sh
+bash server/checks/check.sh                 # отчёт «после», сравнить с «до»
+```
+
+- `.env` не меняется. `repos/list.txt` и `repos/cb.txt` можно не переносить: скрипты найдут их на старом месте.
+- Переиндексация не нужна: `CHUNKER_VERSION`, коллекции и папки прежние.
+- До `install-timers.sh` расписание не работает: старые юниты зовут скрипты, которых больше нет.
+- `server/.env` для gate, если его уже завели, — в `server/gate/.env`.
+- **Описания репозиториев.** Ночью `summarize.py` теперь пойдёт в vLLM и перепишет все описания заново: имя модели
+  входит в отметку «уже описано». Это часы работы модели; юнит обрывается через 3 часа и продолжает следующей
+  ночью. Сначала попробовать на одном: `python3 server/graph/summarize.py run --repo <имя>`.
+
+Откат: `git switch main`, та же команда `docker compose up -d --build …`, затем `sudo ./install-timers.sh`.

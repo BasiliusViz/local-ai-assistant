@@ -1,7 +1,8 @@
 # Спецификация: разобрать проект и подготовить показ коллегам
 
 25.12.2026. Статус: **согласована пользователем, все пять предложений раздела 9 приняты.** Порядок
-работ и проверки — `PLAN-SHOWCASE.md`.
+работ и проверки — `PLAN-SHOWCASE.md`. Перепроверена по коду на шаге 0: что исправлено — раздел 11,
+куда уехал каждый файл — раздел 12.
 
 ## 1. Что хотим
 
@@ -62,19 +63,19 @@ server/                    ВСЁ, ЧТО НА СЕРВЕРЕ
   update/                  update-code.sh, update-cb.sh
   checks/                  check.sh, check_mcp.py, check_vllm.py, check-qdrant.sh, check-egress.sh,
                            check-nexus.sh, check-cb.py, check-cb-graph.sh
-  gate/                    вход по токену (nginx) со своим docker-compose.yml; ещё не запущен
-  eval/                    замер качества поиска
+  gate/                    вход по токену (nginx) со своими docker-compose.yml и .env; ещё не запущен
+  eval/                    замер качества поиска; mcp_client.py — общий с checks/ и pc/
 
 pc/                        ВСЁ, ЧТО НА СВОЁМ КОМПЬЮТЕРЕ
   README.md                установка по шагам, примеры вопросов
   opencode.example.jsonc   образец конфига
   install_opencode.py      установка агентов
-  make_package.py          папка и zip для коллег
+  make_package.py, package/   папка и zip для коллег
   agents/  skills/
   jira/                    MCP Jira с личным токеном, тесты
   tools/                   dojo_release_notes.py
 
-docs/                      ARCHITECTURE, SECURITY, USER-GUIDE; планы и история — docs/internal/
+guides/                    ARCHITECTURE, SECURITY, USER-GUIDE; планы и история — guides/internal/ (сессия 2)
 old/                       УСТАРЕВШЕЕ, раздел 4
 ```
 
@@ -101,7 +102,7 @@ old/                       УСТАРЕВШЕЕ, раздел 4
 | Что | Почему | Вместо него |
 |---|---|---|
 | `win_old/` | сервер теперь на Linux | `server/` |
-| `setup-continue.*`, `continue-*.yaml`, `guides/JIRA-CONTINUE.md`, `guides/confluence/` | клиент теперь OpenCode | `pc/` |
+| `setup-continue.*`, `continue-*.yaml`, `guides/JIRA-CONTINUE.md`, `guides/USER-GUIDE.md`, `guides/confluence/` | клиент теперь OpenCode | `pc/` |
 | `ollama_proxy.py`, `check-ollama-gateway.sh`, `webui/`, сервисы `open-webui`, `webui-tls`, `ollama-gate` | веб-чат работал через Ollama, отложен | — |
 | `deploy.sh`, `healthcheck.sh`, `selftest.py` | проверяют и разворачивают под Ollama | `server/README.md`, `server/checks/check.sh` |
 | `kb/reranker.py`, сервис `reranker` | выключен после замера | — |
@@ -110,9 +111,9 @@ old/                       УСТАРЕВШЕЕ, раздел 4
 | `kb/dojo_tool_eval.py`, `tool_call_test.py`, `smoke_client.py`, `auth_probe.py` | проверки под Continue и Ollama | `server/checks/` |
 | `code/mcp_prefix.py` и тест | не запускается | `graph_server.py` |
 | `vllm/PLAN-VLLM.md`, `VLLM-START.md`, `vllm/COMMANDS.md` | переезд закончен | `server/README.md` |
-| `guides/`: DEPLOY, HAND-TEST, OASIS-TEST, OPEN-WEBUI, PLAN-OPEN-WEBUI, AGENTS-SPEC (все виды) | про прежний стек | `docs/` |
+| `guides/`: DEPLOY, HAND-TEST, OASIS-TEST, OPEN-WEBUI, PLAN-OPEN-WEBUI, AGENTS-SPEC (все виды и схема к нему) | про прежний стек | `guides/` |
 
-В `docs/internal/` (нужны нам, коллегам не показываем): HISTORY, HANDOFF*, все PLAN-*, SPEC-JIRA и этот файл.
+В `guides/internal/` (нужны нам, коллегам не показываем): HISTORY, HANDOFF*, все PLAN-*, SPEC-JIRA и этот файл.
 
 **Правим, а не выбрасываем** — код живой, но написан под Ollama:
 
@@ -120,9 +121,9 @@ old/                       УСТАРЕВШЕЕ, раздел 4
 |---|---|
 | `kb/config.py`, `embedder.py`, `docker-compose.yml` | имена `KB_OLLAMA_*` -> `KB_EMBED_*`, убрать ветку `native` |
 | `kb/retriever.py` | убрать вызовы реранкера и переформулировки, они и так выключены |
-| `kb/report.py` (отчёт по уязвимостям) | шлёт запрос модели на адрес эмбеддера, то есть сейчас, скорее всего, не работает; дать `VLLM_URL` |
+| `kb/report.py` (отчёт по уязвимостям) | слал запрос модели на адрес эмбеддера (подтверждено на шаге 0), поэтому `--advice` не работал; дан `VLLM_URL` |
 | `code/summarize.py` (описания репозиториев) | перевести с `OLLAMA_*` на `VLLM_*` |
-| `kb/server.py` | в описаниях инструментов убрать слова про Continue |
+| `kb/server.py` | слова про Continue убрать из комментариев; в описаниях инструментов их не было |
 | `check_vllm.py` | оставить только проверки vLLM |
 
 В `.env` сервера имена `VLLM_*` остаются, ключи заново вписывать не придётся.
@@ -165,7 +166,7 @@ old/                       УСТАРЕВШЕЕ, раздел 4
 **`pc/README.md`** — установка OpenCode и агентов, таблица агентов и скиллов, примеры вопросов, Jira с
 личным токеном, как убрать.
 
-**`docs/SECURITY.md`** — где лежат доступы, кто что видит, запись только через «да», чужой текст в
+**`guides/SECURITY.md`** — где лежат доступы, кто что видит, запись только через «да», чужой текст в
 документах как угроза; честно: порты пока без токена, прав по людям в поиске нет.
 
 ## 6. Чтобы не сломать сервер
@@ -177,7 +178,8 @@ old/                       УСТАРЕВШЕЕ, раздел 4
   `install-timers.sh` один раз; до этого база просто не обновляется.
 - `kb/jira_live.py` берёт код из `jira/sync.py`: в образе папка остаётся на том же месте, а тестам нужен
   новый путь.
-- `repos/list.txt`, `repos/cb.txt` не в git, при `git pull` останутся на старом месте: перенести вручную.
+- `repos/list.txt`, `repos/cb.txt` не в git, при `git pull` останутся на старом месте. Скрипты ищут их и там,
+  и в `server/export/repos/`: переносить не обязательно, `.env` менять не нужно.
 - На Windows то же с `jira.env`: он лежит рядом со скриптом. Перенести и поправить путь в `opencode.jsonc`.
 - Веб-чат, если контейнеры ещё запущены, перестанет управляться из compose: остановить до обновления.
 - Работаем в ветке `restructure`, `main` не трогаем, пока не проверено. Откат — вернуться на `main`.
@@ -201,7 +203,7 @@ old/                       УСТАРЕВШЕЕ, раздел 4
 
 | Входит | Не входит |
 |---|---|
-| `README.md`, `server/`, `pc/`, `docs/`, `docker-compose.yml`, `.env.example` | `.env`, `jira.env`, `data/`, `old/`, `docs/internal/`, `CLAUDE.md`, история git |
+| `README.md`, `server/`, `pc/`, `guides/`, `docker-compose.yml`, `.env.example` | `.env`, `jira.env`, `data/`, `old/`, `guides/internal/`, `guides/presentation/`, `CLAUDE.md`, история git |
 
 Перед сборкой скрипт ищет ключи, IP и слова из списка и останавливается, если нашёл.
 
@@ -230,7 +232,7 @@ old/                       УСТАРЕВШЕЕ, раздел 4
 | 2 | `server/`: перенести, поправить пути в Dockerfile, compose, скриптах | тесты проходят, `docker compose config` без ошибок |
 | 3 | `pc/`: перенести, поправить пути | тесты Jira и установщика проходят |
 | 4 | Перевод живого кода на vLLM (раздел 4) | слова `ollama` в `server/` и `pc/` нет |
-| 5 | Все README, `docs/`, `.env.example` | вы прочитали и поправили |
+| 5 | Все README, `guides/`, `.env.example` | вы прочитали и поправили |
 | 6 | Комментарии (раздел 7) | у каждого файла есть шапка |
 | 7 | Одно ревью, `make_showcase.py` | архив собран, проверка на ключи чистая |
 | 8 | Сервер: переключиться на ветку, пересобрать, переставить таймеры | `check.sh` без ошибок, агенты отвечают как раньше |
@@ -238,3 +240,74 @@ old/                       УСТАРЕВШЕЕ, раздел 4
 
 Делится на две сессии: шаги 1–4 и 5–9. Docker на рабочей машине сейчас не запускается, поэтому
 сборку образов впервые проверим на шаге 8, на сервере. До этого лучше починить локальный Docker.
+
+## 11. Что в спецификации оказалось не так (шаг 0)
+
+1. **Папка `docs/` в корне занята.** На сервере там данные: `DOCS_DIR=/srv/local-ai/docs`, внутри
+   проекта. Документы показа легли бы в папку, откуда индексируется Confluence. Поэтому остаётся `guides/`.
+2. **`.gitignore` должен помнить прежние места.** После обновления `opencode/jira/jira.env` с токеном, выгрузка
+   Jira и списки репозиториев остаются в старых папках. Убрать старые строки — и токен попал бы в `git add`.
+3. **`repos/list.txt` нельзя просто перенести:** путь к нему записан в `.env` сервера. Скрипты ищут в обоих местах.
+4. **`.dockerignore` переписан белым списком.** Со старым после переезда в сборку ушли бы лишние папки, а имена
+   данных (`code/`, `docs/`) пришлось бы держать отдельно.
+5. **Две пометки в скриптах — не пути, а метки**, менять нельзя: `MARK` в `install-cron.sh` (по ней находятся старые
+   строки cron) и `IGNORE_MARK` в `sync.sh` (по ней — файлы исключений, уже записанные в клоны).
+6. **Настройки ищутся от корня.** `sync.py` трёх выгрузок, `kb/config.py`, `summarize.py`, `check_vllm.py` брали `.env` из
+   папки уровнем выше. Теперь корень — папка с `docker-compose.yml`; в образе раскладка прежняя.
+7. **`install_opencode.py` зависит от `server/eval/mcp_client.py`.** Клиент общий с проверками сервера, второй копии нет:
+   на компьютере нужны обе папки, `pc/` и `server/`.
+8. **В `.env.example` не было ни одного поля `VLLM_*`**, только Ollama. Добавлены.
+9. **Не были упомянуты:** `kb/embed_speed.py` (живой, остаётся с `kb`), `jira/epic_type.py` (живой), `guides/agents-architecture.svg`
+   (рисунок к AGENTS-SPEC, в `old/`), `guides/USER-GUIDE.md` (весь про Continue, в `old/`; новый — в сессии 2),
+   `check-cb*.{py,sh}`, корневой `COMMANDS.md` (живое перейдёт в README в сессии 2).
+10. **Описания репозиториев пойдут заново.** Имя модели входит в отметку «уже описано», поэтому со сменой модели
+    `summarize.py` перепишет всё: первые ночные прогоны будут долгими.
+
+## 12. Куда уехал каждый файл
+
+Все 215 файлов на начало работ. Собрано из `git ls-files`, у каждого проверено, что он на новом месте.
+
+| Было | Стало | Файлы | Кто зовёт |
+|---|---|---|---|
+| `./` | на месте | `.dockerignore`, `.env.example`, `.gitattributes`, `.gitignore`, `CLAUDE.md`, `COMMANDS.md`, `docker-compose.yml` | корень |
+| `./` | `server/mcp/` | `Dockerfile`, `requirements.txt` | админ, таймеры, `check.sh` |
+| `./` | `server/checks/` | `check-cb-graph.sh`, `check-cb.py`, `check-egress.sh`, `check-nexus.sh`, `check-qdrant.sh` | админ, таймеры, `check.sh` |
+| `./` | `old/ollama/` | `check-ollama-gateway.sh`, `deploy.sh`, `healthcheck.sh`, `ollama_proxy.py`, `selftest.py` | никто |
+| `code/` | `server/graph/` | `.dockerignore`, `Dockerfile`, `README.md`, `cb-entry.sh`, `graph_report.py`, `graph_server.py`, `graph_store.py`, `jenkins_graph.py`, `repo_cards.py`, `summarize.py`, `summary_survey.py`, `sync.sh`, `test_graph_store.py`, `test_jenkins_graph.py`, `test_repo_cards.py`, `test_summarize.py`, `test_summary_survey.py` | образ `code-graph`/`cb-graph`; `summarize.py` — `update-code.sh` |
+| `code/` | `old/code/` | `mcp_prefix.py`, `test_mcp_prefix.py` | никто |
+| `confluence/` | `server/export/confluence/` | `README.md`, `cron.sh`, `mock_server.py`, `requirements.txt`, `storage_to_md.py`, `sync.py`, `test_sync.py` | образ `kb`; `cron.sh` — таймер |
+| `./` | `old/continue/` | `continue-config.example.yaml`, `continue-rules.v2.yaml`, `continue-rules.yaml`, `setup-continue.ps1`, `setup-continue.sh` | никто |
+| `corpus/` | `old/corpus/` | `asciidoc_to_md.py` | никто |
+| `dojo/` | `server/export/dojo/` | `cron.sh` | таймер |
+| `guides/` | `old/guides/` | `AGENTS-SPEC.docx`, `AGENTS-SPEC.md`, `DEPLOY.md`, `HAND-TEST.md`, `OASIS-TEST.md`, `agents-architecture.svg` | никто |
+| `guides/` | на месте | `HANDOFF-JIRA.md`, `HANDOFF.md`, `HISTORY.md`, `PLAN-AGENTS-CONFIG.md`, `PLAN-CB-GRAPH.md`, `PLAN-CB-SUMMARY.md`, `PLAN-CB.md`, `PLAN-HARNESS.md`, `PLAN-JIRA-ANALYZE.md`, `PLAN-JIRA-BULK.md`, `PLAN-JIRA-CHECK.md`, `PLAN-JIRA-CREATE.md`, `PLAN-JIRA-EDIT.md`, `PLAN-JIRA-LIKE.md`, `PLAN-JIRA-SIMILAR.md`, `PLAN-NEWS.md`, `PLAN-SERVER.md`, `PLAN-SHOWCASE.md`, `SPEC-JIRA.md`, `SPEC-SHOWCASE.md` | документы |
+| `guides/` | `old/continue/` | `JIRA-CONTINUE.md`, `USER-GUIDE.md` | никто |
+| `guides/` | `old/webui/` | `OPEN-WEBUI.md`, `PLAN-OPEN-WEBUI.md` | никто |
+| `guides/confluence/` | `old/continue/confluence/` | `JIRA-CONTINUE.wiki.txt`, `config.yaml`, `md2wiki.py` | никто |
+| `./` | `server/schedule/` | `install-cron.sh`, `install-timers.sh` | админ, таймеры, `check.sh` |
+| `jira/` | `server/export/jira/` | `README.md`, `cron.sh`, `epic_type.py`, `sync.py`, `test_sync.py` | образ `kb`, `kb/jira_live.py`; `cron.sh` — таймер |
+| `kb/` | `server/mcp/kb/` | `__init__.py`, `code_chunks.py`, `code_index.py`, `code_retriever.py`, `code_survey.py`, `config.py`, `doc_index.py`, `dojo.py`, `dojo_compare.py`, `dojo_index.py`, `dojo_retriever.py`, `dojo_server.py`, `embed_speed.py`, `embedder.py`, `jira_index.py`, `jira_live.py`, `jira_retriever.py`, `release_notes.py`, `report.py`, `retriever.py`, `server.py`, `test_code_chunks.py`, `test_code_embed.py`, `test_code_search.py`, `test_doc_index.py`, `test_dojo_compare.py`, `test_dojo_index.py`, `test_dojo_readonly.py`, `test_dojo_retriever.py`, `test_jira.py`, `test_jira_live.py`, `test_release_notes.py`, `test_retriever_closed.py` | образ `kb`/`dojo`: `python -m kb.server`, `kb.dojo_server`; индексаторы — `cron.sh`, `update-*.sh` |
+| `kb/` | `old/kb/` | `auth_probe.py`, `dojo_tool_eval.py`, `eval.py`, `expander.py`, `reranker.py`, `smoke_client.py`, `tool_call_test.py` | никто |
+| `opencode/` | `pc/` | `COMMANDS.md`, `README.md`, `make_package.py`, `opencode.example.jsonc` | админ, пользователь |
+| `opencode/jira/` | `pc/jira/` | `README.md`, `conftest.py`, `jira.env.example`, `jira_audit.py`, `jira_bulk.py`, `jira_comment_mcp.py`, `jira_create.py`, `jira_edit.py`, `jira_field_check.py`, `jira_fields.py`, `jira_form.py`, `jira_probe.py`, `jira_tasks.py`, `test_jira_audit.py`, `test_jira_bulk.py`, `test_jira_comment_mcp.py`, `test_jira_cps09.py`, `test_jira_create.py`, `test_jira_edit.py`, `test_jira_fields.py`, `test_jira_form.py`, `test_jira_like.py`, `test_jira_similar.py`, `test_jira_tasks.py`, `test_make_package.py` | OpenCode по `opencode.jsonc` |
+| `opencode/package/` | `pc/package/` | `README.md`, `jira.env.example`, `opencode.example.jsonc` | `make_package.py` |
+| `repos/` | `server/export/repos/` | `README.md`, `cb.example.txt`, `cron.sh`, `list.example.txt`, `sync.py`, `test_sync.py` | `cron.sh` — таймер; `update-cb.sh` |
+| `server/` | `server/gate/` | `.env.example`, `docker-compose.yml` | админ, пользователь |
+| `server/` | на месте | `.gitattributes`, `COMMANDS.md`, `HANDOFF.md`, `README.md` | документы |
+| `server/agents/` | `pc/agents/` | `analyst.md`, `code.md`, `docs.md`, `dojo.md`, `jira-search.md` | `install_opencode.py` |
+| `server/` | `server/checks/` | `check.sh`, `check_mcp.py` | админ, пользователь |
+| `server/eval/` | на месте | `mcp_client.py`, `questions.example.json`, `search_eval.py`, `test_search_eval.py` | админ; `mcp_client.py` — `check_mcp.py`, `install_opencode.py` |
+| `server/gate/` | на месте | `check-gate.sh`, `nginx.conf`, `start.sh`, `test_gate_docker.py` | свой `docker-compose.yml` |
+| `server/` | `pc/` | `install_opencode.py`, `test_install_opencode.py` | админ, пользователь |
+| `server/skills/cb-ladder/` | `pc/skills/cb-ladder/` | `SKILL.md` | `install_opencode.py` |
+| `server/skills/task-plan/` | `pc/skills/task-plan/` | `SKILL.md` | `install_opencode.py` |
+| `testdocs/` | `old/testdocs/` | `deploy-payment-gateway.md`, `onboarding.md`, `security-requirements.md` | никто |
+| `tools/` | `pc/tools/` | `dojo_release_notes.py` | пользователь; тест `kb/test_release_notes.py` в образе |
+| `./` | `server/update/` | `update-cb.sh`, `update-code.sh` | админ, таймеры, `check.sh` |
+| `vllm/` | `old/vllm/` | `COMMANDS.md`, `PLAN-VLLM.md`, `VLLM-START.md` | никто |
+| `vllm/` | `server/checks/` | `check_vllm.py` | админ, таймеры, `check.sh` |
+| `webui/` | `old/webui/` | `nginx-http.conf.template`, `nginx-https.conf.template`, `system-prompt.txt` | никто |
+| `win_old/` | `old/windows-server/` | `.env.windows.example`, `QUICKSTART-WINDOWS.md`, `deploy.ps1`, `healthcheck.ps1`, `index-files.ps1`, `init-collection.ps1`, `update-code.ps1` | никто |
+
+Новые: `old/README.md`, `old/webui/docker-compose.old.yml` (вырезанные сервисы), `server/mcp/conftest.py`,
+`server/mcp/kb/test_vllm.py`.
