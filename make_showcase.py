@@ -1,0 +1,183 @@
+#!/usr/bin/env python3
+"""Папка и архив проекта для показа: без истории git, доступов и внутренних записей.
+
+    python make_showcase.py                       собрать showcase/local-ai.zip
+    python make_showcase.py --check               только проверить, ничего не создавать
+    python make_showcase.py --word "Моя Фирма"    искать ещё и это слово (можно несколько раз)
+
+Запускает тот, кто отдаёт проект коллегам. Берёт только файлы под git, поэтому .env, jira.env и data/
+попасть в архив не могут. До сборки проверяет каждый файл: ключи и токены, внутренние адреса, слова из
+списка, ссылки в README на то, чего в архиве нет. Нашёл — печатает файл и строку и ничего не собирает.
+Найденное значение целиком не показывает. Только стандартная библиотека и git.
+"""
+
+from __future__ import annotations
+
+import argparse
+import ipaddress
+import posixpath
+import re
+import shutil
+import subprocess
+import sys
+import zipfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent
+OUT = ROOT / "showcase"         # в .gitignore
+NAME = "local-ai"
+
+# Не показываем: устаревшее, свои планы и история, рабочая карта, презентация, сам этот скрипт
+SKIP_DIRS = ("old/", "guides/internal/", "guides/presentation/")
+SKIP_FILES = {"CLAUDE.md", "make_showcase.py", "test_make_showcase.py"}
+# Таких файлов под git быть не должно; оказались — это ошибка, а не повод молча пропустить
+SECRET_FILE = re.compile(r"(^|/)(\.env|[^/]*\.env|[^/]*\.(key|pem|p12|pfx|jks)|id_(rsa|ed25519))$", re.I)
+
+WORDS = ("claude", "anthropic", "chatgpt", "copilot")
+KEYS = (
+    ("закрытый ключ", re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----")),
+    ("токен известного вида", re.compile(
+        r"\b(gh[pousr]_[A-Za-z0-9]{20,}|github_pat_\w{20,}|glpat-[\w-]{16,}|xox[abprs]-[\w-]{10,}|"
+        r"(?:AKIA|ASIA)[A-Z0-9]{16}|sk-[\w-]{20,}|hf_[A-Za-z0-9]{20,}|ATATT[\w-]{20,}|"
+        r"eyJ[\w-]{10,}\.eyJ[\w-]{10,}\.[\w-]+)")),
+    ("логин и пароль в адресе", re.compile(r"https?://[^\s/:@\"'<>]+:(?!(?:ТОКЕН|token)@)[^\s/@\"'<>]+@")),
+    ("длинная случайная строка", re.compile(r"\b[0-9a-f]{32,}\b", re.I)),
+)
+# ИМЯ_TOKEN = значение, "password": "значение"
+ASSIGN = re.compile(
+    r"(?P<name>[\w.-]*(?:token|secret|passw(?:or)?d|pwd|api_?key|пароль|токен))[\"']?\s*[:=]\s*"
+    r"(?P<quote>[\"']?)(?P<value>[A-Za-z0-9_\-+/=.]{12,})(?P=quote)(?=[\s\"',;)}\]]|$)", re.I)
+BEARER = re.compile(r"\b(?:Bearer|Basic)\s+(?P<value>[A-Za-z0-9_\-+/=.]{16,})")
+IP = re.compile(r"(?<![\w.])\d{1,3}(?:\.\d{1,3}){3}(?![\w.])")
+HOST = re.compile(r"https?://(?:[^\s/@\"'<>]+@)?([A-Za-z0-9.-]+)")
+# Выдуманные адреса из примеров и общедоступные сайты; любой другой — возможно, настоящий сервер компании
+FAKE_HOST = re.compile(r"(^|\.)(local|test|localhost|example\.com|example\.org)$", re.I)
+PUBLIC_HOSTS = {"github.com", "opencode.ai", "deb.debian.org", "atlassian.com", "maven.apache.org", "pypi.org",
+                "bitbucket.company.local.evil.com"}
+# Проверено глазами: выдуманные значения в тестах и примерах. (файл, строка-значение)
+ALLOWED = {("server/export/repos/test_sync.py", "https://svc:secret99@")}
+LINK = re.compile(r"\]\((?!https?://|#|mailto:)([^)\s#]+)(?:#[^)]*)?\)")
+
+
+def tracked(root: Path) -> list[str]:
+    """Файлы под git без того, что не показываем."""
+    out = subprocess.run(["git", "-C", str(root), "ls-files", "-z"], capture_output=True, check=True).stdout
+    names = [n for n in out.decode("utf-8").split("\0") if n]
+    return [n for n in names if n not in SKIP_FILES and not n.startswith(SKIP_DIRS)]
+
+
+def looks_random(value: str) -> bool:
+    """Похоже на настоящий ключ: и буквы, и цифры, и мало повторов. my_token_name — нет."""
+    return (bool(re.search(r"\d", value)) and bool(re.search(r"[A-Za-z]", value))
+            and len(set(value)) >= 9 and not re.fullmatch(r"[a-z_.]+\d{0,3}", value))
+
+
+def masked(value: str) -> str:
+    return value[:4] + "…" if len(value) > 6 else "…"
+
+
+def private_ip(text: str) -> bool:
+    try:
+        ip = ipaddress.ip_address(text)
+    except ValueError:
+        return False
+    return ip.is_private and not ip.is_loopback and not ip.is_unspecified and text != "255.255.255.255"
+
+
+def check_line(name: str, line: str, words: list[str]) -> list[str]:
+    """Что не так в одной строке."""
+    bad = []
+    for title, rx in KEYS:
+        bad += [f"{title}: {masked(m.group())}" for m in rx.finditer(line) if (name, m.group()) not in ALLOWED]
+    for rx in (ASSIGN, BEARER):
+        bad += [f"похоже на ключ: {masked(m['value'])}" for m in rx.finditer(line)
+                if looks_random(m["value"]) and (name, m["value"]) not in ALLOWED]
+    bad += [f"внутренний адрес: {ip}" for ip in IP.findall(line)
+            if private_ip(ip) and (name, ip) not in ALLOWED]
+    for host in HOST.findall(line):
+        host = host.strip(".").lower()
+        if "." in host and not IP.fullmatch(host) and not FAKE_HOST.search(host) and host not in PUBLIC_HOSTS:
+            bad.append(f"незнакомый адрес: {host}")
+    low = line.lower()
+    bad += [f"слово из списка: {w}" for w in words if w.lower() in low]
+    return bad
+
+
+def check(root: Path, names: list[str], words: list[str]) -> list[str]:
+    """Все находки строками «файл:строка: что не так»."""
+    found, have = [], set(names)
+    folders = {posixpath.dirname(n) for n in names}
+    folders |= {p for f in list(folders) for p in [f[:i] for i, c in enumerate(f) if c == "/"]}
+    for name in names:
+        if SECRET_FILE.search(name):
+            found.append(f"{name}: файл с доступами под git")
+        found += [f"{name}: слово из списка в имени: {w}" for w in words if w.lower() in name.lower()]
+        path = root / name
+        if path.is_symlink() or not path.is_file():
+            found.append(f"{name}: не обычный файл (ссылка или удалён)")
+            continue
+        try:
+            text = path.read_bytes().decode("utf-8-sig")
+        except UnicodeDecodeError:
+            found.append(f"{name}: не текст, проверить нечем")
+            continue
+        for i, line in enumerate(text.splitlines(), 1):
+            found += [f"{name}:{i}: {b}" for b in check_line(name, line, words)]
+            if not name.endswith(".md"):
+                continue
+            for link in LINK.findall(line):
+                target = posixpath.normpath(posixpath.join(posixpath.dirname(name), link))
+                if target not in have and target not in folders:
+                    found.append(f"{name}:{i}: ссылки нет в архиве: {link}")
+    return found
+
+
+def build(root: Path, names: list[str], out: Path) -> Path:
+    """Папка out/local-ai и out/local-ai.zip. Переводы строк — LF: скрипты уезжают на Linux."""
+    folder = out / NAME
+    if folder.exists():
+        # вдруг папку уже настроили под себя: чужие доступы молча не удаляем
+        own = [p for p in folder.rglob("*") if p.is_file() and SECRET_FILE.search(p.name)]
+        if own:
+            raise SystemExit(f"В {folder} лежит {own[0].name} с доступами — уберите его и повторите.")
+        shutil.rmtree(folder)
+    folder.mkdir(parents=True)
+    archive = out / f"{NAME}.zip"
+    with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED) as z:
+        for name in names:
+            data = (root / name).read_bytes().replace(b"\r\n", b"\n")
+            target = folder / name
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(data)
+            info = zipfile.ZipInfo.from_file(target, f"{NAME}/{name}")
+            info.create_system = 3      # иначе права на запуск .sh при распаковке в Linux пропадут
+            info.external_attr = (0o100755 if name.endswith(".sh") else 0o100644) << 16
+            info.compress_type = zipfile.ZIP_DEFLATED
+            z.writestr(info, data)
+    return archive
+
+
+def main(argv: list[str] | None = None, root: Path = ROOT, out: Path | None = None) -> int:
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8", errors="replace")
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--check", action="store_true", help="только проверить")
+    ap.add_argument("--word", action="append", default=[], help="ещё одно слово, которого быть не должно")
+    a = ap.parse_args(argv)
+    names = tracked(root)
+    found = check(root, names, [*WORDS, *a.word])
+    if found:
+        print("\n".join(found))
+        print(f"\nНайдено: {len(found)}. Архив не собран. Настоящее — убрать, выдуманное — "
+              "дописать в ALLOWED или PUBLIC_HOSTS в make_showcase.py.")
+        return 1
+    print(f"Проверено файлов: {len(names)}, лишнего не найдено.")
+    if not a.check:
+        archive = build(root, names, out or OUT)
+        print(f"Архив: {archive} ({archive.stat().st_size // 1024} КБ)")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

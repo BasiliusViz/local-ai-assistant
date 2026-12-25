@@ -38,3 +38,5 @@ jira_audit_*.txt
 # Папка для коллег: собирает pc/make_package.py (opencode/ — прежнее место)
 pc/dist/
 opencode/dist/
+# Папка для показа: собирает make_showcase.py
+showcase/
