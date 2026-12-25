@@ -71,6 +71,7 @@
 | [server/export/](server/export/README.md) | выгрузка из Confluence, Jira, DefectDojo и Git |
 | [pc/](pc/README.md) | всё, что на своём компьютере: OpenCode, агенты, Jira |
 | [guides/](guides/ARCHITECTURE.md) | устройство и [безопасность](guides/SECURITY.md) |
+| [guides/FILES.md](guides/FILES.md) | **что делает каждый файл**, по строке на файл |
 
 `docker-compose.yml` и `.env` лежат в корне намеренно: от них считаются пути к данным.
 
